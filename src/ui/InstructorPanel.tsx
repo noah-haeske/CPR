@@ -1,0 +1,167 @@
+import { useState } from 'react'
+import { RHYTHMS, RHYTHM_ORDER, isShockableArrest } from '../engine/rhythms'
+import { SCENARIOS, findScenario } from '../engine/scenarios'
+import { fmtClock } from '../engine/simulator'
+import type { RhythmId } from '../engine/types'
+import { EventLog } from './EventLog'
+import { sim, useSnapshot } from './store'
+
+export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
+  const s = useSnapshot()
+  const [scenarioId, setScenarioId] = useState(s.scenarioId ?? '')
+  const [rhythm, setRhythm] = useState<RhythmId>(s.patient.rhythm)
+  const [pulse, setPulse] = useState(true)
+  const [rate, setRate] = useState(RHYTHMS[s.patient.rhythm].defaultRate)
+  const scenario = findScenario(scenarioId)
+  const p = s.patient
+
+  const load = () => sim.loadScenario(findScenario(scenarioId) ?? null)
+  const applyRhythm = () => sim.setRhythm(rhythm, pulse, RHYTHMS[rhythm].organized ? rate : undefined)
+
+  return (
+    <div className="panel instructor">
+      <section>
+        <h3>Scenario</h3>
+        <div className="row">
+          <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} className="grow">
+            <option value="">Free play (instructor-driven)</option>
+            {SCENARIOS.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                {sc.title}
+              </option>
+            ))}
+          </select>
+          <button className="btn" onClick={load}>
+            Load / reset
+          </button>
+        </div>
+        {scenario && (
+          <div className="scenario-card">
+            <p>{scenario.patientDescription}</p>
+            <ul>
+              {scenario.objectives.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="row">
+          {s.running ? (
+            <button className="btn" onClick={() => sim.pause()}>
+              Pause
+            </button>
+          ) : (
+            <button className="btn primary" onClick={() => sim.start()}>
+              Start
+            </button>
+          )}
+          <span className="clock">{fmtClock(s.time)}</span>
+          <span className="small">Speed</span>
+          {[1, 2, 4].map((x) => (
+            <button key={x} className={`btn tiny ${s.speed === x ? 'on' : ''}`} onClick={() => sim.setSpeed(x)}>
+              {x}x
+            </button>
+          ))}
+          <button className="btn" onClick={onDebrief}>
+            Debrief
+          </button>
+        </div>
+        {s.nextScenarioEvents.length > 0 && (
+          <div className="small muted">
+            Next: {s.nextScenarioEvents.map((e) => `${fmtClock(e.at)} ${e.label}`).join(' · ')}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h3>Patient (hidden from trainee)</h3>
+        <div className="truth">
+          <div>
+            <b>{s.rhythmLabel}</b> {p.rate ? `${p.rate}/min` : ''} · {p.hasPulse ? 'pulse' : 'NO PULSE'}
+          </div>
+          <div className="small">
+            BP {p.hasPulse ? `${p.systolic}/${p.diastolic}` : '—'} · SpO2 {p.spo2}% · RR {p.respRate} · EtCO2 {p.etco2}
+          </div>
+          <div className="meter-row">
+            <span>Coronary perfusion from CPR</span>
+            <span className="meter">
+              <span style={{ width: `${sim.perfusionReserve * 100}%` }} />
+            </span>
+          </div>
+          {isShockableArrest(p.rhythm, p.hasPulse) && (
+            <div className="small">Shock success chance now (no scripted outcome): {Math.round(sim.shockSuccessProbability(200) * 100)}% at 200 J</div>
+          )}
+        </div>
+      </section>
+
+      <section>
+        <h3>Change rhythm</h3>
+        <div className="rhythm-grid">
+          {RHYTHM_ORDER.map((r) => (
+            <button
+              key={r}
+              className={`btn tiny ${rhythm === r ? 'on' : ''}`}
+              onClick={() => {
+                setRhythm(r)
+                setRate(RHYTHMS[r].defaultRate)
+                if (!RHYTHMS[r].organized) setPulse(false)
+              }}
+            >
+              {RHYTHMS[r].short}
+            </button>
+          ))}
+        </div>
+        <div className="row">
+          <label className="check">
+            <input type="checkbox" checked={pulse && RHYTHMS[rhythm].organized} disabled={!RHYTHMS[rhythm].organized} onChange={(e) => setPulse(e.target.checked)} /> Pulse
+          </label>
+          {RHYTHMS[rhythm].organized && (
+            <label className="grow">
+              Rate {rate}/min
+              <input type="range" min={20} max={250} value={rate} onChange={(e) => setRate(+e.target.value)} />
+            </label>
+          )}
+          <button className="btn primary" onClick={applyRhythm}>
+            Apply
+          </button>
+        </div>
+        <div className="row">
+          <button className="btn danger" onClick={() => sim.setRhythm('VF_COARSE', false)}>
+            Arrest: VF
+          </button>
+          <button className="btn danger" onClick={() => sim.setRhythm('ASYSTOLE', false)}>
+            Arrest: asystole
+          </button>
+          <button className="btn good" onClick={() => sim.achieveRosc('Instructor triggered')}>
+            ROSC
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h3>Vitals</h3>
+        <div className="vitals-grid">
+          {(
+            [
+              ['systolic', 'Systolic', 0, 250],
+              ['diastolic', 'Diastolic', 0, 150],
+              ['spo2', 'SpO2', 50, 100],
+              ['respRate', 'Resp rate', 0, 40],
+              ['etco2', 'EtCO2', 0, 80],
+            ] as const
+          ).map(([k, label, min, max]) => (
+            <label key={k}>
+              {label}: {p[k]}
+              <input type="range" min={min} max={max} value={p[k]} onChange={(e) => sim.setVitals({ [k]: +e.target.value })} />
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h3>Event log</h3>
+        <EventLog />
+      </section>
+    </div>
+  )
+}
