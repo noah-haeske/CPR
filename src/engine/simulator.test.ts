@@ -212,3 +212,40 @@ describe('Simulator', () => {
     expect(sim.patient.hasPulse).toBe(true)
   })
 })
+
+describe('AED pause tuning', () => {
+  /** Follow the AED exactly, hands off from analysis until the shock. */
+  function handsOffAedCycle(sim: Simulator) {
+    while (sim.defib.aedPhase === 'analyzing' || sim.defib.aedPhase === 'motion' || sim.defib.aedPhase === 'charging') sim.step(0.1)
+    if (sim.defib.aedPhase === 'shock-ready') {
+      sim.step(1)
+      sim.pressShock()
+      sim.step(3)
+    }
+  }
+
+  it('BLS: ROSC is reachable when staying hands-off for the whole AED sequence', () => {
+    const sim = makeSim('bls-aed')
+    doCpr(sim, 10)
+    sim.setConnection('pads', true)
+    handsOffAedCycle(sim) // shock 1 (never converts)
+    expect(sim.shocks).toHaveLength(1)
+    while (sim.defib.aedPhase === 'cpr') doCpr(sim, 5)
+    handsOffAedCycle(sim) // shock 2
+    expect(sim.shocks).toHaveLength(2)
+    expect(sim.patient.hasPulse).toBe(true)
+  })
+
+  it('BLS: a long pause before the shock still fails', () => {
+    const sim = makeSim('bls-aed')
+    doCpr(sim, 10)
+    sim.setConnection('pads', true)
+    handsOffAedCycle(sim)
+    while (sim.defib.aedPhase === 'cpr') doCpr(sim, 5)
+    while (sim.defib.aedPhase !== 'shock-ready') sim.step(0.1)
+    sim.step(15) // dawdle before pressing shock
+    sim.pressShock()
+    sim.step(3)
+    expect(sim.patient.hasPulse).toBe(false)
+  })
+})
