@@ -33,6 +33,8 @@ export const AED_ENERGY_SEQUENCE = [150, 150, 200]
 export const AED_ANALYSIS_SECONDS = 6
 export const AED_CPR_SECONDS = 120
 export const CHARGE_TIMEOUT_SECONDS = 60
+/** Time constant (s) for coronary perfusion draining during a pause. */
+export const PERFUSION_DRAIN_TAU = 12
 
 export const DRUGS: Record<DrugId, { label: string; dose: string }> = {
   epinephrine: { label: 'Epinephrine', dose: '1 mg IV/IO' },
@@ -432,8 +434,10 @@ export class Simulator {
     }
     const flow = this.cpr.flowIndex(now, 5)
     const compressing = this.cpr.isCompressing(now)
-    // Builds slowly with compressions, drains fast when hands are off the chest.
-    const tau = compressing && flow > this.perfusionReserve ? 15 : 5
+    // Builds slowly with compressions and drains when hands are off the chest.
+    // Drain is tuned so a normal AED analyze + charge pause (~10-12 s) after
+    // good CPR still allows a successful shock, but pauses of ~20 s or more do not.
+    const tau = compressing && flow > this.perfusionReserve ? 15 : PERFUSION_DRAIN_TAU
     this.perfusionReserve += ((compressing ? flow : 0) - this.perfusionReserve) * (dt / tau)
     this.perfusionReserve = Math.min(1, Math.max(0, this.perfusionReserve))
   }
