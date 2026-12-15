@@ -137,8 +137,8 @@ export function Debrief({ onClose }: { onClose: () => void }) {
             ) : (
               <p className="muted">No shocks delivered.</p>
             )}
-            <h3>Medications</h3>
-            {s.drugsGiven.length ? (
+            {s.difficulty === 'advanced' && <h3>Medications</h3>}
+            {s.difficulty === 'simple' ? null : s.drugsGiven.length ? (
               <ul>
                 {s.drugsGiven.map((d, i) => (
                   <li key={i}>

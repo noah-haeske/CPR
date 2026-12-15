@@ -295,3 +295,38 @@ describe('Oxygenation and SpO2', () => {
     expect(noBreaths.oxygenation).toBeLessThan(start - 0.3)
   })
 })
+
+describe('Simple (BLS) mode', () => {
+  function simple(id: string) {
+    const sim = new Simulator({ random: seeded() })
+    sim.setDifficulty('simple')
+    sim.loadScenario(findScenario(id)!)
+    sim.running = true
+    return sim
+  }
+
+  it('first shock converts after 30 s of CPR, even with a long pause', () => {
+    const sim = simple('bls-aed')
+    doCpr(sim, 40, 90, 40) // mediocre CPR is fine
+    sim.setConnection('pads', true)
+    while (sim.defib.aedPhase !== 'shock-ready') sim.step(0.2)
+    sim.step(20)
+    sim.pressShock()
+    sim.step(3)
+    expect(sim.patient.hasPulse).toBe(true)
+  })
+
+  it('no-shock-first scenario: no shock, CPR, then shock and ROSC', () => {
+    const sim = simple('bls-no-shock-first')
+    doCpr(sim, 10)
+    sim.setConnection('pads', true)
+    sim.step(7)
+    expect(sim.defib.aedPrompt).toMatch(/No shock advised/)
+    while (sim.defib.aedPhase === 'cpr') doCpr(sim, 5)
+    expect(sim.patient.rhythm).toBe('VF_COARSE')
+    while (sim.defib.aedPhase !== 'shock-ready') sim.step(0.2)
+    sim.pressShock()
+    sim.step(3)
+    expect(sim.patient.hasPulse).toBe(true)
+  })
+})

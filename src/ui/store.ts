@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { Simulator, type MonitorSnapshot } from '../engine/simulator'
+import { findScenario } from '../engine/scenarios'
+import { Simulator, type Difficulty, type MonitorSnapshot } from '../engine/simulator'
 import { HardwareHub } from '../hardware/hub'
 import { WebSerialAdapter } from '../hardware/serial'
 import { AutoCpr, VirtualAedTrainer, VirtualManikin } from '../hardware/virtual'
@@ -20,7 +21,29 @@ hub.register(serialDevice)
 void manikin.connect()
 void aedTrainer.connect()
 
-sim.loadScenario(null)
+const DIFFICULTY_KEY = 'cpr-trainer-difficulty'
+
+function savedDifficulty(): Difficulty {
+  try {
+    return localStorage.getItem(DIFFICULTY_KEY) === 'advanced' ? 'advanced' : 'simple'
+  } catch {
+    return 'simple'
+  }
+}
+
+/** Switch between simple (BLS) and advanced (ALS) mode; reloads the scenario. */
+export function setDifficulty(d: Difficulty) {
+  try {
+    localStorage.setItem(DIFFICULTY_KEY, d)
+  } catch {
+    // storage unavailable: the choice just isn't remembered
+  }
+  autoCpr.stop()
+  sim.setDifficulty(d)
+  sim.loadScenario(d === 'simple' ? findScenario('bls-aed')! : null)
+}
+
+setDifficulty(savedDifficulty())
 
 export function useSnapshot(): MonitorSnapshot {
   return useSyncExternalStore(

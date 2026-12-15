@@ -50,10 +50,12 @@ export function Monitor() {
   const alarmsActive = s.alarms.length > 0 && s.alarmsSilencedFor <= 0
   const topAlarm = s.alarms.find((x) => x.level === 'high') ?? s.alarms[0]
   const manual = d.mode === 'manual'
+  const simple = s.difficulty === 'simple'
 
   return (
     <div className="device">
-      <div className="bezel">
+      <div className={`bezel ${simple ? 'simple' : ''}`}>
+        {!simple && (
         <div className="softkeys">
           <SoftKey label="SYNC" lit={d.sync} disabled={!manual} onClick={() => sim.toggleSync()} />
           <SoftKey label="DISARM" disabled={!d.charged && !d.charging} onClick={() => aedTrainer.press('disarm')} />
@@ -63,6 +65,7 @@ export function Monitor() {
           <SoftKey label="METRONOME" lit={a.metronomeBpm > 0} onClick={() => a.setMetronome(a.metronomeBpm ? 0 : 110)} />
           <SoftKey label="QRS BEEP" lit={a.qrsBeep} onClick={() => a.setQrsBeep(!a.qrsBeep)} />
         </div>
+        )}
 
         <div className="screen">
           <div className="status-bar">
@@ -87,13 +90,13 @@ export function Monitor() {
               sublabel="1.0 cm/mV"
               min={-1.6}
               max={2.2}
-              height={140}
+              height={simple ? 190 : 140}
               offText={ecgOn ? undefined : 'LEADS OFF'}
               syncMarkers={d.sync ? syncMarkers : undefined}
             />
-            <Waveform channel={sim.pleth} color="#38d9ff" label="SpO2" min={-0.1} max={1.6} height={66} offText={s.connections.spo2Probe ? undefined : 'SpO2 SENSOR OFF'} />
-            <Waveform channel={sim.co2} color="#ffd23f" label="CO2" sublabel="mmHg" min={0} max={55} height={66} refLines={CO2_REFS} fill offText={s.connections.capnoLine ? undefined : 'CO2 LINE OFF'} />
-            {showCpr && <Waveform channel={sim.cprWave} color="#ff8bd0" label="CPR" sublabel="depth mm" min={80} max={-14} height={76} refLines={CPR_REFS} />}
+            {!simple && <Waveform channel={sim.pleth} color="#38d9ff" label="SpO2" min={-0.1} max={1.6} height={66} offText={s.connections.spo2Probe ? undefined : 'SpO2 SENSOR OFF'} />}
+            {!simple && <Waveform channel={sim.co2} color="#ffd23f" label="CO2" sublabel="mmHg" min={0} max={55} height={66} refLines={CO2_REFS} fill offText={s.connections.capnoLine ? undefined : 'CO2 LINE OFF'} />}
+            {showCpr && <Waveform channel={sim.cprWave} color="#ff8bd0" label="CPR" sublabel="depth mm" min={80} max={-14} height={simple ? 110 : 76} refLines={CPR_REFS} />}
             {showCpr && (
               <div className={`cpr-box cue-${s.cpr.cue}`}>
                 <div>
@@ -114,6 +117,7 @@ export function Monitor() {
             )}
           </div>
 
+          {!simple && (
           <div className="numbar">
             <div className="tile t-hr">
               <div className="tile-head">HR</div>
@@ -149,6 +153,7 @@ export function Monitor() {
               <div className="tile-val">{s.spo2 ?? '---'}</div>
             </div>
           </div>
+          )}
 
           <div className={`msg-bar ${d.mode === 'aed' ? `aed phase-${d.aedPhase}` : ''}`}>
             {d.mode === 'aed' ? (
@@ -186,6 +191,7 @@ export function Monitor() {
           </div>
         </div>
 
+        {!simple && (
         <div className="side-controls">
           <div className="dial-label">MODE</div>
           <div className="mode-dial" role="radiogroup" aria-label="Mode">
@@ -200,9 +206,13 @@ export function Monitor() {
             <span className={`led charge ${d.charged ? 'on' : ''}`} title="Charged" />
           </div>
         </div>
+        )}
       </div>
 
       <div className="therapy">
+        {simple && <span className="therapy-hint">Press the flashing button when the AED tells you to shock.</span>}
+        {!simple && (
+        <>
         <button className="tbtn analyze" disabled={d.mode !== 'aed'} onClick={() => aedTrainer.press('analyze')}>
           ANALYZE
         </button>
@@ -224,8 +234,10 @@ export function Monitor() {
             CHARGE
           </button>
         </div>
+        </>
+        )}
         <div className="step">
-          <span className="num">3</span>
+          {!simple && <span className="num">3</span>}
           <button className={`shock-btn ${d.charged ? 'armed' : ''}`} disabled={!d.charged} onClick={() => aedTrainer.press('shock')} aria-label="Shock">
             <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden>
               <path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor" />

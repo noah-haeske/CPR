@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RHYTHMS, RHYTHM_ORDER, isShockableArrest } from '../engine/rhythms'
-import { SCENARIOS, findScenario } from '../engine/scenarios'
+import { findScenario, scenariosFor } from '../engine/scenarios'
 import { fmtClock } from '../engine/simulator'
 import type { RhythmId } from '../engine/types'
 import { EventLog } from './EventLog'
@@ -12,6 +12,13 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
   const [rhythm, setRhythm] = useState<RhythmId>(s.patient.rhythm)
   const [pulse, setPulse] = useState(true)
   const [rate, setRate] = useState(RHYTHMS[s.patient.rhythm].defaultRate)
+  const simple = s.difficulty === 'simple'
+  // Keep the picker in step when the scenario is reloaded elsewhere (e.g. mode switch).
+  const [loadedId, setLoadedId] = useState(s.scenarioId)
+  if (loadedId !== s.scenarioId) {
+    setLoadedId(s.scenarioId)
+    setScenarioId(s.scenarioId ?? '')
+  }
   const scenario = findScenario(scenarioId)
   const p = s.patient
 
@@ -24,8 +31,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
         <h3>Scenario</h3>
         <div className="row">
           <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} className="grow">
-            <option value="">Free play (instructor-driven)</option>
-            {SCENARIOS.map((sc) => (
+            {!simple && <option value="">Free play (instructor-driven)</option>}
+            {scenariosFor(s.difficulty).map((sc) => (
               <option key={sc.id} value={sc.id}>
                 {sc.title}
               </option>
@@ -56,8 +63,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
             </button>
           )}
           <span className="clock">{fmtClock(s.time)}</span>
-          <span className="small">Speed</span>
-          {[1, 2, 4].map((x) => (
+          {!simple && <span className="small">Speed</span>}
+          {(simple ? [] : [1, 2, 4]).map((x) => (
             <button key={x} className={`btn tiny ${s.speed === x ? 'on' : ''}`} onClick={() => sim.setSpeed(x)}>
               {x}x
             </button>
@@ -73,6 +80,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
         )}
       </section>
 
+      {!simple && (
+      <>
       <section>
         <h3>Patient truth (hidden from trainee)</h3>
         <div className="truth">
@@ -161,6 +170,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
         </div>
         </details>
       </section>
+      </>
+      )}
 
       <section>
         <h3>Event log</h3>
