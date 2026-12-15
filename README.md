@@ -18,6 +18,10 @@ Switch in the header; the choice is remembered.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
+## Guided coach
+
+In Simple mode a coach card sits above the side panel and says the one thing to do next, following the adult BLS sequence: start compressions, get the AED pads on, hands off for analysis, shock, 30:2 cycles, ROSC. It corrects rate, depth and recoil, counts down to the next breaths and rhythm check, and offers a button for the step when it can (Start, put pads on, give breath). Turn it off with **Coach** in the header.
+
 ## Instructor remote
 
 An instructor can run the scenario from their phone while the trainee works on the main screen.

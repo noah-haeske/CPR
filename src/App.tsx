@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Coach } from './ui/Coach'
 import { Debrief } from './ui/Debrief'
 import { HardwarePanel } from './ui/HardwarePanel'
 import { InstructorPanel } from './ui/InstructorPanel'
@@ -9,11 +10,29 @@ import { audio, onDebriefRequest, setDifficulty, sim, useRoom, useSnapshot } fro
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
 
+const COACH_KEY = 'cpr-trainer-coach'
+function savedCoach(): boolean {
+  try {
+    return localStorage.getItem(COACH_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('instructor')
+  const [tab, setTab] = useState<Tab>(() => (sim.getSnapshot().difficulty === 'simple' && savedCoach() ? 'rescuer' : 'instructor'))
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
   const [roomOpen, setRoomOpen] = useState(false)
+  const [coach, setCoachState] = useState(savedCoach)
+  const setCoach = (on: boolean) => {
+    setCoachState(on)
+    try {
+      localStorage.setItem(COACH_KEY, on ? 'on' : 'off')
+    } catch {
+      // not remembered
+    }
+  }
   const roomState = useRoom()
   const { difficulty } = useSnapshot()
   const simple = difficulty === 'simple'
@@ -75,6 +94,11 @@ export default function App() {
             </button>
           ))}
         </div>
+        {simple && (
+          <label className="check sound">
+            <input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> Coach
+          </label>
+        )}
         <button className={`btn remote-btn ${roomState.instructors ? 'on' : ''}`} onClick={() => setRoomOpen(true)}>
           {roomState.instructors ? '● Instructor connected' : roomState.phase === 'open' ? `Room ${roomState.code}` : 'Instructor remote'}
         </button>
@@ -93,6 +117,15 @@ export default function App() {
       <main className="layout">
         <Monitor />
         <aside className="side">
+          {simple && coach && (
+            <Coach
+              onStart={() => {
+                sim.start()
+                setTab('rescuer')
+              }}
+              onHide={() => setCoach(false)}
+            />
+          )}
           <nav className="tabs">
             {tabs.map((t) => (
               <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
