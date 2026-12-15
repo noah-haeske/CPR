@@ -15,7 +15,7 @@ Adapters that ship today:
 
 | Adapter | Transport | Status |
 | --- | --- | --- |
-| `VirtualManikin` | On-screen chest, space bar, auto-CPR | Working |
+| `VirtualManikin` | Space bar, auto-CPR | Working |
 | `VirtualAedTrainer` | On-screen Charge / Shock / Analyze buttons | Working |
 | `WebSerialAdapter` | USB serial (Web Serial API, Chrome/Edge desktop) | Working, protocol below |
 | Bluetooth manikins (Laerdal QCPR, Prestan, Brayden, etc.) | Web Bluetooth | Not yet. Each vendor uses its own BLE profile; add one adapter per vendor |

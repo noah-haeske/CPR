@@ -84,11 +84,11 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
         <div className="row">
           {s.running ? (
             <button className="btn" onClick={() => sim.pause()}>
-              Pause
+              Pause <kbd>Enter</kbd>
             </button>
           ) : (
             <button className="btn primary" onClick={() => sim.start()}>
-              Start
+              Start <kbd>Enter</kbd>
             </button>
           )}
           <span className="clock">{fmtClock(s.time)}</span>
@@ -99,7 +99,7 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
             </button>
           ))}
           <button className="btn" onClick={onDebrief}>
-            Debrief
+            Debrief <kbd>D</kbd>
           </button>
           <button className="btn" onClick={onBuilder}>
             Scenario builder

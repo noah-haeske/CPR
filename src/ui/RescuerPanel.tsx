@@ -1,64 +1,41 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CPR_TARGETS } from '../engine/cpr'
 import { DRUGS } from '../engine/simulator'
 import type { Connections, DrugId } from '../engine/types'
+import { checkPulse, keyCpr, toggleMetronome, useKeyState } from './hotkeys'
 import { audio, autoCpr, manikin, sim, useSnapshot } from './store'
 
-const MM_PER_PX = 0.5
-
 /**
- * Virtual CPR manikin. Drag down on the chest to compress (depth follows the
- * pointer) and let it come back up to recoil; or press the space bar.
+ * Picture of the chest. It goes down while Space is held and comes back up when
+ * it is released; compressions from the partner (auto-CPR) or a real manikin
+ * make it bob too. There is no mouse control: the keyboard is the way to compress.
  */
-function ChestPad() {
-  const [depth, setDepth] = useState(0)
-  const st = useRef({ active: false, y0: 0, peak: 0, phase: 'up' as 'up' | 'down', depth: 0 })
-
-  const finishCompression = (recoilComplete: boolean) => {
-    const s = st.current
-    if (s.peak >= 10) manikin.compress(s.peak, recoilComplete)
-    s.peak = 0
-    s.phase = 'up'
+function Chest() {
+  const s = useSnapshot()
+  const { chestDown } = useKeyState()
+  const total = s.cpr.totalCompressions
+  // Brief dip for compressions that don't come from the Space bar.
+  const [dipFor, setDipFor] = useState(total)
+  const [seen, setSeen] = useState(total)
+  if (seen !== total) {
+    setSeen(total)
+    if (!chestDown && total > seen) setDipFor(total)
   }
-
-  const onDown = (e: React.PointerEvent) => {
-    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
-    st.current = { active: true, y0: e.clientY, peak: 0, phase: 'up', depth: 0 }
-  }
-  const onMove = (e: React.PointerEvent) => {
-    const s = st.current
-    if (!s.active) return
-    const d = Math.max(0, Math.min(80, (e.clientY - s.y0) * MM_PER_PX))
-    // Compression cycle detection: rising past 10 mm starts one, coming back
-    // near 0 ends it with full recoil. Pushing again before that = leaning.
-    if (s.phase === 'up' && d > 10) s.phase = 'down'
-    if (s.phase === 'down') {
-      s.peak = Math.max(s.peak, d)
-      if (d < 3) finishCompression(true)
-      else if (d < s.peak - 15 && d > 8 && s.depth < d) finishCompression(false)
-    }
-    s.depth = d
-    setDepth(d)
-  }
-  const onUp = () => {
-    const s = st.current
-    if (s.phase === 'down') finishCompression(true)
-    s.active = false
-    setDepth(0)
-  }
-
+  useEffect(() => {
+    if (dipFor !== total) return
+    const t = setTimeout(() => setDipFor(-1), 180)
+    return () => clearTimeout(t)
+  }, [dipFor, total])
+  const down = chestDown || (dipFor === total && total > 0)
+  const depth = down ? s.cpr.lastDepthMm ?? keyCpr.depthMm : 0
   const pct = (v: number) => `${(v / 80) * 100}%`
   return (
     <div className="chest-wrap">
-      <div
-        className="chest"
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        style={{ ['--depth' as string]: `${depth / 80}` }}
-      >
+      <div className={`chest ${down ? 'down' : ''}`} style={{ ['--depth' as string]: `${depth / 80}` }} aria-label="Chest: press Space to compress">
         <div className="chest-hands" />
+        <div className="chest-hint">
+          <kbd>Space</kbd> compress · <kbd>V</kbd> breath
+        </div>
       </div>
       <div className="depth-gauge" aria-label="Compression depth">
         <div className="depth-target" style={{ top: pct(CPR_TARGETS.depthMinMm), height: pct(CPR_TARGETS.depthMaxMm - CPR_TARGETS.depthMinMm) }} />
@@ -80,32 +57,21 @@ const DRUG_ORDER: DrugId[] = ['epinephrine', 'amiodarone300', 'amiodarone150', '
 
 export function RescuerPanel() {
   const s = useSnapshot()
-  const [kbDepth, setKbDepth] = useState(55)
-  const [lean, setLean] = useState(false)
+  const [kbDepth, setKbDepth] = useState(keyCpr.depthMm)
+  const [lean, setLean] = useState(keyCpr.lean)
   const [ventVol, setVentVol] = useState(500)
   const [auto, setAuto] = useState(false)
   const [autoRate, setAutoRate] = useState(110)
   const [autoDepth, setAutoDepth] = useState(55)
-  const [pulseResult, setPulseResult] = useState<string | null>(null)
-  const [metronome, setMetronome] = useState(audio.metronomeBpm > 0)
+  const { pulse } = useKeyState()
+  const pulseResult = pulse ? (pulse.present ? 'Pulse present' : 'No pulse') : null
+  const metronome = audio.metronomeBpm > 0
   const simple = s.difficulty === 'simple'
 
-  // Keyboard: space = compression, V = ventilation.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
-      if (e.code === 'Space') {
-        e.preventDefault()
-        if (e.repeat) return
-        manikin.compress(Math.max(0, kbDepth + (Math.random() - 0.5) * 4), !lean)
-      } else if (e.code === 'KeyV') {
-        manikin.ventilate(ventVol)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [kbDepth, lean, ventVol])
+    keyCpr.depthMm = kbDepth
+    keyCpr.lean = lean
+  }, [kbDepth, lean])
 
   useEffect(() => {
     autoCpr.rate = autoRate
@@ -121,12 +87,6 @@ export function RescuerPanel() {
   }, [auto, s.running, aedHandsOff])
   useEffect(() => () => autoCpr.stop(), [])
 
-  const checkPulse = () => {
-    const present = sim.checkPulse()
-    setPulseResult(present ? 'Pulse present' : 'No pulse')
-    setTimeout(() => setPulseResult(null), 5000)
-  }
-
   const since30 = (() => {
     const lastVent = sim.cpr.ventilations[sim.cpr.ventilations.length - 1]
     const from = lastVent?.t ?? -Infinity
@@ -138,7 +98,7 @@ export function RescuerPanel() {
       {!s.running && <div className="notice">Press <b>Start</b> in the {simple ? 'Scenario' : 'Instructor'} tab to begin.</div>}
       <section>
         <h3>Chest compressions</h3>
-        <ChestPad />
+        <Chest />
         <div className="stats">
           <div>
             <b>{since30}</b>
@@ -153,19 +113,18 @@ export function RescuerPanel() {
             <span>CCF</span>
           </div>
         </div>
-        <p className="hint">Drag down on the chest, or tap the space bar. Press V to give a breath.</p>
+        <p className="hint">
+          Press <kbd>Space</kbd> for each compression and let go to let the chest recoil. Press <kbd>?</kbd> for all keys.
+        </p>
         {simple ? (
           <div className="row wrap">
             <label className="check">
               <input
                 type="checkbox"
                 checked={metronome}
-                onChange={(e) => {
-                  audio.setMetronome(e.target.checked ? 110 : 0)
-                  setMetronome(e.target.checked)
-                }}
+                onChange={toggleMetronome}
               />{' '}
-              Metronome (110/min)
+              Metronome (110/min) <kbd>M</kbd>
             </label>
             <label className="check">
               <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Partner does compressions
@@ -203,7 +162,7 @@ export function RescuerPanel() {
         <h3>Airway and breathing</h3>
         <div className="row">
           <button className="btn big" onClick={() => manikin.ventilate(ventVol)} disabled={!s.running}>
-            Give breath
+            Give breath <kbd>V</kbd>
           </button>
           {!simple && (
           <label className="grow">
@@ -223,7 +182,7 @@ export function RescuerPanel() {
         <h3>Patient</h3>
         <div className="chips">
           <button className={`chip pads ${s.connections.pads ? 'on' : ''}`} onClick={() => manikin.setPads(!s.connections.pads)}>
-            {simple ? 'AED pads on chest' : 'Defib pads'}
+            {simple ? 'AED pads on chest' : 'Defib pads'} <kbd>P</kbd>
           </button>
           {!simple && CONNECTION_LABELS.map(([k, label]) => (
             <button key={k} className={`chip ${s.connections[k] ? 'on' : ''}`} onClick={() => sim.setConnection(k, !s.connections[k])}>
@@ -233,7 +192,7 @@ export function RescuerPanel() {
         </div>
         <div className="row">
           <button className="btn" onClick={checkPulse} disabled={!s.running}>
-            Check pulse
+            Check pulse <kbd>K</kbd>
           </button>
           {pulseResult && <span className={`pulse-result ${pulseResult === 'No pulse' ? 'bad' : 'ok'}`}>{pulseResult}</span>}
         </div>

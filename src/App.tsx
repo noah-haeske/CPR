@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Coach } from './ui/Coach'
 import { Debrief } from './ui/Debrief'
+import { setHelpOpen, useHotkeys } from './ui/hotkeys'
+import { KeyHelp } from './ui/KeyHelp'
 import { HardwarePanel } from './ui/HardwarePanel'
 import { InstructorPanel } from './ui/InstructorPanel'
 import { Monitor } from './ui/Monitor'
@@ -25,6 +27,7 @@ export default function App() {
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
   const [classCode] = useState(() => new URLSearchParams(location.search).get('class'))
+  const openDebrief = useCallback(() => setDebrief(true), [])
   const [roomOpen, setRoomOpen] = useState(!!classCode)
   const [builder, setBuilder] = useState(false)
   const [sharedScenario, setSharedScenario] = useState(() => new URLSearchParams(location.search).get('scenario'))
@@ -56,6 +59,8 @@ export default function App() {
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
   }, [])
+
+  useHotkeys({ onDebrief: openDebrief })
 
   // The instructor can open the debrief from their phone.
   useEffect(() => onDebriefRequest(() => setDebrief(true)), [])
@@ -115,6 +120,9 @@ export default function App() {
                   ? `Room ${roomState.code}`
                   : 'Instructor remote'}
         </button>
+        <button className="btn keys-btn" onClick={() => setHelpOpen(true)} title="Keyboard controls">
+          Keys <kbd>?</kbd>
+        </button>
         <label className="check sound">
           <input
             type="checkbox"
@@ -158,6 +166,7 @@ export default function App() {
         </aside>
       </main>
       {debrief && <Debrief onClose={() => setDebrief(false)} />}
+      <KeyHelp />
       {roomOpen && <RoomPanel classCode={classCode} onClose={() => setRoomOpen(false)} />}
       {builder && <ScenarioBuilder onClose={() => setBuilder(false)} />}
       {sharedScenario && (

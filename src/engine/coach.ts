@@ -95,7 +95,7 @@ export function coachAdvice(sim: Simulator): CoachAdvice {
       stage: 'compress',
       tone: 'do',
       title: 'Start compressions now',
-      text: 'Not breathing normally and no pulse. Push hard and fast in the center of the chest: drag down on the chest or tap the space bar, 100 to 120 a minute.',
+      text: 'Not breathing normally and no pulse. Push hard and fast in the center of the chest: press Space once per compression, 100 to 120 a minute.',
     }
   }
 
@@ -111,7 +111,7 @@ export function coachAdvice(sim: Simulator): CoachAdvice {
     return { stage: 'shock', tone: 'stop', title: 'Stay clear', text: 'The AED is charging. Nobody touch the patient.' }
   }
   if (aed && d.aedPhase === 'shock-ready') {
-    return { stage: 'shock', tone: 'stop', title: 'Shock advised', text: 'Shout “Everyone clear!”, check nobody is touching the patient, then press the flashing Shock button.' }
+    return { stage: 'shock', tone: 'stop', title: 'Shock advised', text: 'Shout “Everyone clear!”, check nobody is touching the patient, then press S or the flashing Shock button.' }
   }
 
   const { compressions, breaths, cycleCompressions } = cycleCounts(sim)
@@ -121,7 +121,7 @@ export function coachAdvice(sim: Simulator): CoachAdvice {
       stage: 'pads',
       tone: 'do',
       title: 'Get the AED on',
-      text: 'Keep compressing while your partner puts the AED pads on the bare chest. Tap “AED pads on chest”.',
+      text: 'Keep compressing while your partner puts the AED pads on the bare chest. Press P (or tap “AED pads on chest”).',
       action: 'pads',
     }
   }
