@@ -113,10 +113,12 @@ export function RescuerPanel() {
     autoCpr.recoil = !lean
   }, [autoRate, autoDepth, lean])
 
+  // A real partner stops when the AED says hands off, and resumes when it says to start CPR.
+  const aedHandsOff = s.defib.mode === 'aed' && ['analyzing', 'motion', 'charging', 'shock-ready'].includes(s.defib.aedPhase)
   useEffect(() => {
-    if (auto && s.running) autoCpr.start()
+    if (auto && s.running && !aedHandsOff) autoCpr.start()
     else autoCpr.stop()
-  }, [auto, s.running])
+  }, [auto, s.running, aedHandsOff])
   useEffect(() => () => autoCpr.stop(), [])
 
   const checkPulse = () => {
@@ -168,6 +170,7 @@ export function RescuerPanel() {
             <label className="check">
               <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Partner does compressions
             </label>
+            {auto && aedHandsOff && <span className="small muted">Partner is standing clear for the AED</span>}
           </div>
         ) : (
         <details>

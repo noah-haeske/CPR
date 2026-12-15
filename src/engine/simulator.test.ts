@@ -305,9 +305,9 @@ describe('Simple (BLS) mode', () => {
     return sim
   }
 
-  it('first shock converts after 30 s of CPR, even with a long pause', () => {
+  it('first shock converts even with pads on immediately and a long pause', () => {
     const sim = simple('bls-aed')
-    doCpr(sim, 40, 90, 40) // mediocre CPR is fine
+    sim.step(2)
     sim.setConnection('pads', true)
     while (sim.defib.aedPhase !== 'shock-ready') sim.step(0.2)
     sim.step(20)
@@ -328,5 +328,31 @@ describe('Simple (BLS) mode', () => {
     sim.pressShock()
     sim.step(3)
     expect(sim.patient.hasPulse).toBe(true)
+  })
+})
+
+describe('Scored debrief', () => {
+  it('passes good BLS performance and fails poor CPR', async () => {
+    const { scoreRun } = await import('./score')
+    const good = makeSim('bls-aed')
+    good.setDifficulty('simple')
+    for (let i = 0; i < 5; i++) {
+      doCpr(good, 16)
+      good.ventilate({ volumeMl: 500 })
+      good.ventilate({ volumeMl: 500 })
+      good.step(1)
+    }
+    const g = scoreRun(good)
+    expect(g.passed).toBe(true)
+    expect(g.items.find((i) => i.id === 'rate')!.status).toBe('pass')
+
+    const poor = makeSim('bls-aed')
+    poor.step(25)
+    doCpr(poor, 60, 80, 35)
+    const p = scoreRun(poor)
+    expect(p.passed).toBe(false)
+    expect(p.items.find((i) => i.id === 'first-compression')!.status).toBe('fail')
+    expect(p.items.find((i) => i.id === 'depth')!.status).toBe('fail')
+    expect(p.items.find((i) => i.id === 'breaths')!.status).toBe('fail')
   })
 })

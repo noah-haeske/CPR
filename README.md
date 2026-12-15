@@ -13,9 +13,8 @@ Switch in the header; the choice is remembered.
 
 - **Simple (BLS):** for an AHA-style BLS course. The device works as an AED
   only: ECG, CPR feedback, voice prompts and one Shock button. Only BLS
-  scenarios are offered. Physiology is forgiving: the first shock works after
-  30 s of CPR (or the second shock in any case), there is no probe lag, and
-  VF does not degrade.
+  scenarios are offered. Physiology is forgiving: any shock the AED advises works,
+  there is no probe lag, and VF does not degrade.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
@@ -46,7 +45,10 @@ Switch in the header; the choice is remembered.
   also a free-play mode where the instructor controls the patient.
 - **Instructor panel**: start/pause, 1-4x speed, change rhythm, pulse and
   vitals live, trigger arrest or ROSC, see hidden patient state and the event log.
-- **Debrief**: time to first compression and first shock, CCF, % rate/depth/
+- **Scored debrief**: a pass/fail score card against adult BLS targets (rate,
+  depth, recoil, compression fraction, pauses, time to first compression and
+  first shock, breaths, safety) with trainee name, date and a print layout for
+  instructors. Below it: time to first compression and first shock, CCF, % rate/depth/
   recoil in target, pauses with reasons, shocks with pre/post-shock pauses,
   drugs, safety events (such as a shock while someone was touching the patient),
   and JSON export.

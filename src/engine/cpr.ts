@@ -99,7 +99,8 @@ export class CprAnalyzer {
 
   /** Label the current (or next) pause, e.g. for debrief: "shock", "analysis". */
   notePauseReason(reason: string) {
-    this.pauseReason = reason
+    // Keep the first reason: it is what caused the pause (e.g. analysis before a shock).
+    this.pauseReason ??= reason
   }
 
   addCompression(now: number, c: CompressionInput) {
