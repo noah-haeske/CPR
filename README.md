@@ -18,6 +18,30 @@ Switch in the header; the choice is remembered.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
+## Class mode
+
+One instructor phone can run several trainee tablets at once.
+
+1. On the phone, open the site with `?join` (or `?teach` to go straight there) and press **Start a class**. It shows a class code and QR code.
+2. On each tablet, scan the QR code, or press **Instructor remote → Join a class**, type the code and a name.
+3. The phone shows a live leaderboard (rate, depth, compression fraction, score) and can load a scenario, start, pause, switch BLS/ALS or show the debrief on every tablet at once. Tap a trainee to see their patient and control just that tablet.
+
+Tablets stream their status straight to the phone over WebRTC, like the single instructor remote. The scenario list only offers scenarios every tablet has.
+
+## Scenario builder
+
+Instructors can script their own cases (Scenario tab, **Scenario builder**): a starting rhythm and vitals, then steps of the form "when X, do Y".
+
+- Triggers: at a time, after shock N, after N seconds of compressions, after drug dose N (ALS).
+- Actions: change rhythm (an organized rhythm without a pulse is PEA), change vitals, ROSC, or just a message. Each step can be hidden from the trainee's log.
+- Shocks either follow the normal rules for the mode or only do what the script says.
+
+Scenarios are saved in the browser and appear under "My scenarios" (also on the instructor remote). Share one with **Share link** (the whole scenario is in the link, no server) or **Export** / **Import file**. Imported scenarios and links are validated before use.
+
+## Guided coach
+
+In Simple mode a coach card sits above the side panel and says the one thing to do next, following the adult BLS sequence: start compressions, get the AED pads on, hands off for analysis, shock, 30:2 cycles, ROSC. It corrects rate, depth and recoil, counts down to the next breaths and rhythm check, and offers a button for the step when it can (Start, put pads on, give breath). Turn it off with **Coach** in the header.
+
 ## Instructor remote
 
 An instructor can run the scenario from their phone while the trainee works on the main screen.

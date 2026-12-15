@@ -1,20 +1,44 @@
 import { useEffect, useState } from 'react'
+import { Coach } from './ui/Coach'
 import { Debrief } from './ui/Debrief'
 import { HardwarePanel } from './ui/HardwarePanel'
 import { InstructorPanel } from './ui/InstructorPanel'
 import { Monitor } from './ui/Monitor'
 import { RescuerPanel } from './ui/RescuerPanel'
 import { RoomPanel } from './ui/RoomPanel'
-import { audio, onDebriefRequest, setDifficulty, sim, useRoom, useSnapshot } from './ui/store'
+import { ImportPrompt, ScenarioBuilder } from './ui/ScenarioBuilder'
+import { audio, onDebriefRequest, setDifficulty, sim, useClassMember, useRoom, useSnapshot } from './ui/store'
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
 
+const COACH_KEY = 'cpr-trainer-coach'
+function savedCoach(): boolean {
+  try {
+    return localStorage.getItem(COACH_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('instructor')
+  const [tab, setTab] = useState<Tab>(() => (sim.getSnapshot().difficulty === 'simple' && savedCoach() ? 'rescuer' : 'instructor'))
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
-  const [roomOpen, setRoomOpen] = useState(false)
+  const [classCode] = useState(() => new URLSearchParams(location.search).get('class'))
+  const [roomOpen, setRoomOpen] = useState(!!classCode)
+  const [builder, setBuilder] = useState(false)
+  const [sharedScenario, setSharedScenario] = useState(() => new URLSearchParams(location.search).get('scenario'))
+  const [coach, setCoachState] = useState(savedCoach)
+  const setCoach = (on: boolean) => {
+    setCoachState(on)
+    try {
+      localStorage.setItem(COACH_KEY, on ? 'on' : 'off')
+    } catch {
+      // not remembered
+    }
+  }
   const roomState = useRoom()
+  const classState = useClassMember()
   const { difficulty } = useSnapshot()
   const simple = difficulty === 'simple'
   const tabs: Tab[] = simple ? ['rescuer', 'instructor'] : ['rescuer', 'instructor', 'hardware']
@@ -75,8 +99,21 @@ export default function App() {
             </button>
           ))}
         </div>
-        <button className={`btn remote-btn ${roomState.instructors ? 'on' : ''}`} onClick={() => setRoomOpen(true)}>
-          {roomState.instructors ? '● Instructor connected' : roomState.phase === 'open' ? `Room ${roomState.code}` : 'Instructor remote'}
+        {simple && (
+          <label className="check sound">
+            <input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> Coach
+          </label>
+        )}
+        <button className={`btn remote-btn ${roomState.instructors || classState.phase === 'connected' ? 'on' : ''}`} onClick={() => setRoomOpen(true)}>
+          {classState.phase === 'connected'
+            ? `● Class ${classState.code}`
+            : classState.phase !== 'off'
+              ? 'Class: reconnecting…'
+              : roomState.instructors
+                ? '● Instructor connected'
+                : roomState.phase === 'open'
+                  ? `Room ${roomState.code}`
+                  : 'Instructor remote'}
         </button>
         <label className="check sound">
           <input
@@ -93,6 +130,15 @@ export default function App() {
       <main className="layout">
         <Monitor />
         <aside className="side">
+          {simple && coach && (
+            <Coach
+              onStart={() => {
+                sim.start()
+                setTab('rescuer')
+              }}
+              onHide={() => setCoach(false)}
+            />
+          )}
           <nav className="tabs">
             {tabs.map((t) => (
               <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
@@ -104,7 +150,7 @@ export default function App() {
             <RescuerPanel />
           </div>
           <div hidden={tab !== 'instructor'}>
-            <InstructorPanel onDebrief={() => setDebrief(true)} />
+            <InstructorPanel onDebrief={() => setDebrief(true)} onBuilder={() => setBuilder(true)} />
           </div>
           <div hidden={tab !== 'hardware' || simple}>
             <HardwarePanel />
@@ -112,7 +158,20 @@ export default function App() {
         </aside>
       </main>
       {debrief && <Debrief onClose={() => setDebrief(false)} />}
-      {roomOpen && <RoomPanel onClose={() => setRoomOpen(false)} />}
+      {roomOpen && <RoomPanel classCode={classCode} onClose={() => setRoomOpen(false)} />}
+      {builder && <ScenarioBuilder onClose={() => setBuilder(false)} />}
+      {sharedScenario && (
+        <ImportPrompt
+          code={sharedScenario}
+          onDone={() => {
+            setSharedScenario(null)
+            setTab('instructor')
+            const u = new URL(location.href)
+            u.searchParams.delete('scenario')
+            history.replaceState(null, '', u)
+          }}
+        />
+      )}
     </div>
   )
 }

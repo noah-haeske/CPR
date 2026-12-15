@@ -4,8 +4,9 @@ import { Simulator, type Difficulty, type MonitorSnapshot } from '../engine/simu
 import { HardwareHub } from '../hardware/hub'
 import { WebSerialAdapter } from '../hardware/serial'
 import { AutoCpr, VirtualAedTrainer, VirtualManikin } from '../hardware/virtual'
-import { RoomHost, type HostState } from '../remote/link'
+import { ClassMember, RoomHost, type ClassMemberState, type HostState } from '../remote/link'
 import { AudioEngine } from './audio'
+import './library'
 
 /** App-wide singletons: one simulated patient + monitor and its devices. */
 export const sim = new Simulator()
@@ -65,11 +66,27 @@ export function onDebriefRequest(l: () => void) {
   }
 }
 
-/** Room that lets an instructor's phone drive this device's scenario. */
-export const room = new RoomHost(sim, {
+const remoteCtx = {
   setDifficulty,
   openDebrief: () => debriefListeners.forEach((l) => l()),
-})
+}
+
+/** Room that lets an instructor's phone drive this device's scenario. */
+export const room = new RoomHost(sim, remoteCtx)
+
+/** Membership of an instructor's class (class mode). */
+export const classMember = new ClassMember(sim, remoteCtx)
+
+export function useClassMember(): ClassMemberState {
+  return useSyncExternalStore(classMember.subscribe, classMember.getState)
+}
+
+/** True while an instructor is controlling this screen remotely (either way). */
+export function useRemoteControlled(): boolean {
+  const r = useRoom()
+  const c = useClassMember()
+  return r.instructors > 0 || c.phase === 'connected'
+}
 
 export function useRoom(): HostState {
   return useSyncExternalStore(room.subscribe, room.getState)
