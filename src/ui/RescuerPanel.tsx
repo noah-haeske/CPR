@@ -59,7 +59,6 @@ function ChestPad() {
         style={{ ['--depth' as string]: `${depth / 80}` }}
       >
         <div className="chest-hands" />
-        <div className="chest-hint">Drag down to compress, release to recoil</div>
       </div>
       <div className="depth-gauge" aria-label="Compression depth">
         <div className="depth-target" style={{ top: pct(CPR_TARGETS.depthMinMm), height: pct(CPR_TARGETS.depthMaxMm - CPR_TARGETS.depthMinMm) }} />
@@ -73,7 +72,7 @@ function ChestPad() {
 const CONNECTION_LABELS: [keyof Connections, string][] = [
   ['ecgLeads', 'ECG leads'],
   ['spo2Probe', 'SpO2 probe'],
-  ['capnoLine', 'EtCO2 (capnography)'],
+  ['capnoLine', 'EtCO2'],
   ['bpCuff', 'BP cuff'],
 ]
 
@@ -132,68 +131,76 @@ export function RescuerPanel() {
 
   return (
     <div className="panel rescuer">
-      {!s.running && <div className="notice">Press <b>Start</b> in the Instructor tab to begin the scenario.</div>}
+      {!s.running && <div className="notice">Press <b>Start</b> in the Instructor tab to begin.</div>}
       <section>
-        <h3>CPR manikin</h3>
+        <h3>Chest compressions</h3>
         <ChestPad />
-        <div className="row small">
-          <span>Since last breath: <b>{since30}</b> {s.advancedAirway ? '' : '/ 30'}</span>
-          <span>Total: <b>{s.cpr.totalCompressions}</b></span>
-          <span>CCF: <b>{Math.round(s.cpr.ccf * 100)}%</b></span>
+        <div className="stats">
+          <div>
+            <b>{since30}</b>
+            <span>{s.advancedAirway ? 'since breath' : 'of 30'}</span>
+          </div>
+          <div>
+            <b>{s.cpr.rate ? Math.round(s.cpr.rate) : '--'}</b>
+            <span>rate</span>
+          </div>
+          <div>
+            <b>{Math.round(s.cpr.ccf * 100)}%</b>
+            <span>CCF</span>
+          </div>
         </div>
-        <div className="row">
+        <p className="hint">Drag down on the chest, or tap the space bar. Press V to give a breath.</p>
+        <details>
+          <summary>CPR options</summary>
+          <label className="check">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-CPR (partner does compressions)
+          </label>
+          <div className="row wrap">
+            <label className="grow">
+              Rate {autoRate}/min
+              <input type="range" min={60} max={160} value={autoRate} onChange={(e) => setAutoRate(+e.target.value)} />
+            </label>
+            <label className="grow">
+              Depth {autoDepth} mm
+              <input type="range" min={20} max={75} value={autoDepth} onChange={(e) => setAutoDepth(+e.target.value)} />
+            </label>
+          </div>
           <label className="grow">
             Space bar depth: {kbDepth} mm
             <input type="range" min={20} max={75} value={kbDepth} onChange={(e) => setKbDepth(+e.target.value)} />
           </label>
           <label className="check">
-            <input type="checkbox" checked={lean} onChange={(e) => setLean(e.target.checked)} /> Leaning (no full recoil)
+            <input type="checkbox" checked={lean} onChange={(e) => setLean(e.target.checked)} /> Leaning on chest (incomplete recoil)
           </label>
-        </div>
-        <div className="row wrap">
-          <label className="check">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-CPR (partner)
-          </label>
-          <label className="grow">
-            Rate {autoRate}/min
-            <input type="range" min={60} max={160} value={autoRate} onChange={(e) => setAutoRate(+e.target.value)} />
-          </label>
-          <label className="grow">
-            Depth {autoDepth} mm
-            <input type="range" min={20} max={75} value={autoDepth} onChange={(e) => setAutoDepth(+e.target.value)} />
-          </label>
-        </div>
+        </details>
       </section>
 
       <section>
         <h3>Airway and breathing</h3>
         <div className="row">
-          <button className="btn" onClick={() => manikin.ventilate(ventVol)} disabled={!s.running}>
-            Ventilate (V)
+          <button className="btn big" onClick={() => manikin.ventilate(ventVol)} disabled={!s.running}>
+            Give breath
           </button>
           <label className="grow">
             Volume {ventVol} mL
             <input type="range" min={100} max={1000} step={25} value={ventVol} onChange={(e) => setVentVol(+e.target.value)} />
           </label>
         </div>
-        <div className="row">
-          <label className="check">
-            <input type="checkbox" checked={s.advancedAirway} onChange={(e) => sim.setAdvancedAirway(e.target.checked)} /> Advanced airway placed
-          </label>
-          <span className="small muted">Ventilations: {s.cpr.ventilations} ({s.cpr.pctVentVolumeOk}% good volume)</span>
-        </div>
+        <label className="check">
+          <input type="checkbox" checked={s.advancedAirway} onChange={(e) => sim.setAdvancedAirway(e.target.checked)} /> Advanced airway placed
+        </label>
       </section>
 
       <section>
-        <h3>Patient connections</h3>
-        <div className="row wrap">
-          <label className="check pads">
-            <input type="checkbox" checked={s.connections.pads} onChange={(e) => manikin.setPads(e.target.checked)} /> Defib pads
-          </label>
+        <h3>Patient</h3>
+        <div className="chips">
+          <button className={`chip pads ${s.connections.pads ? 'on' : ''}`} onClick={() => manikin.setPads(!s.connections.pads)}>
+            Defib pads
+          </button>
           {CONNECTION_LABELS.map(([k, label]) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={s.connections[k]} onChange={(e) => sim.setConnection(k, e.target.checked)} /> {label}
-            </label>
+            <button key={k} className={`chip ${s.connections[k] ? 'on' : ''}`} onClick={() => sim.setConnection(k, !s.connections[k])}>
+              {label}
+            </button>
           ))}
         </div>
         <div className="row">
@@ -205,15 +212,17 @@ export function RescuerPanel() {
       </section>
 
       <section>
-        <h3>Medications</h3>
-        <div className="drug-grid">
-          {DRUG_ORDER.map((id) => (
-            <button key={id} className="btn drug" onClick={() => sim.giveDrug(id)} disabled={!s.running}>
-              {DRUGS[id].label}
-              <small>{DRUGS[id].dose}</small>
-            </button>
-          ))}
-        </div>
+        <details>
+          <summary>Medications (ALS)</summary>
+          <div className="drug-grid">
+            {DRUG_ORDER.map((id) => (
+              <button key={id} className="btn drug" onClick={() => sim.giveDrug(id)} disabled={!s.running}>
+                {DRUGS[id].label}
+                <small>{DRUGS[id].dose}</small>
+              </button>
+            ))}
+          </div>
+        </details>
       </section>
     </div>
   )

@@ -74,7 +74,7 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
       </section>
 
       <section>
-        <h3>Patient (hidden from trainee)</h3>
+        <h3>Patient truth (hidden from trainee)</h3>
         <div className="truth">
           <div>
             <b>{s.rhythmLabel}</b> {p.rate ? `${p.rate}/min` : ''} · {p.hasPulse ? 'pulse' : 'NO PULSE'}
@@ -95,7 +95,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
       </section>
 
       <section>
-        <h3>Change rhythm</h3>
+        <details>
+        <summary>Change rhythm and vitals</summary>
         <div className="rhythm-grid">
           {RHYTHM_ORDER.map((r) => (
             <button
@@ -136,10 +137,6 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
             ROSC
           </button>
         </div>
-      </section>
-
-      <section>
-        <h3>Vitals</h3>
         <div className="vitals-grid">
           {(
             [
@@ -156,6 +153,7 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
             </label>
           ))}
         </div>
+        </details>
       </section>
 
       <section>
