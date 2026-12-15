@@ -4,6 +4,7 @@ import { Simulator, type Difficulty, type MonitorSnapshot } from '../engine/simu
 import { HardwareHub } from '../hardware/hub'
 import { WebSerialAdapter } from '../hardware/serial'
 import { AutoCpr, VirtualAedTrainer, VirtualManikin } from '../hardware/virtual'
+import { RoomHost, type HostState } from '../remote/link'
 import { AudioEngine } from './audio'
 
 /** App-wide singletons: one simulated patient + monitor and its devices. */
@@ -50,4 +51,26 @@ export function useSnapshot(): MonitorSnapshot {
     (cb) => sim.subscribe(cb),
     () => sim.getSnapshot(),
   )
+}
+
+// ---------------------------------------------------------------- instructor remote
+
+const debriefListeners = new Set<() => void>()
+
+/** The App opens the debrief when the instructor asks for it from their phone. */
+export function onDebriefRequest(l: () => void) {
+  debriefListeners.add(l)
+  return () => {
+    debriefListeners.delete(l)
+  }
+}
+
+/** Room that lets an instructor's phone drive this device's scenario. */
+export const room = new RoomHost(sim, {
+  setDifficulty,
+  openDebrief: () => debriefListeners.forEach((l) => l()),
+})
+
+export function useRoom(): HostState {
+  return useSyncExternalStore(room.subscribe, room.getState)
 }

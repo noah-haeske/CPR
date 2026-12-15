@@ -18,6 +18,16 @@ Switch in the header; the choice is remembered.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
+## Instructor remote
+
+An instructor can run the scenario from their phone while the trainee works on the main screen.
+
+1. On the trainee screen, press **Instructor remote**. It shows a 6 digit room code and a QR code.
+2. The instructor scans the QR code with the phone camera, or opens the site with `?join` and types the code.
+3. The phone becomes the instructor panel: load and start scenarios, switch Simple/Advanced, change rhythm and vitals, give ROSC, and open the debrief on the trainee screen. It shows the patient's hidden state, what the trainee's monitor shows, and live CPR quality and score.
+
+While an instructor is connected, the trainee screen hides the patient's hidden state. No login or backend: the devices pair through the free public PeerJS signalling server and then talk directly over WebRTC. Both devices need internet to pair. On networks that block peer-to-peer traffic, pairing may fail. To use your own signalling server, add `?peer=https://your-host:port/path` to the trainee URL (the join link carries it along).
+
 ## Features
 
 - **Monitor screen**: sweeping ECG (leads or pads), SpO2 pleth, EtCO2

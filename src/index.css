@@ -1170,3 +1170,190 @@ pre,
     color: #000;
   }
 }
+
+/* ---------------------------------------------------------------- instructor remote */
+
+.remote-btn.on {
+  background: #0b6b2a;
+  border-color: #22ff22;
+}
+.remote-banner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  background: #0b2a12;
+  border: 1px solid #22aa44;
+  padding: 8px 10px;
+}
+.room-modal {
+  max-width: 640px;
+}
+.room-body {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.room-qr {
+  width: 240px;
+  height: 240px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border-radius: 6px;
+}
+.room-qr img {
+  width: 228px;
+  height: 228px;
+  image-rendering: pixelated;
+}
+.room-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+}
+.room-code {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  color: #22f2ff;
+  font-variant-numeric: tabular-nums;
+}
+.room-status {
+  color: #ffd84a;
+}
+.room-status.on {
+  color: #22ff22;
+  font-weight: 600;
+}
+.room-error {
+  border: 1px solid #ff4d4d;
+  background: #2a0b0b;
+  padding: 10px;
+  margin: 10px 0;
+}
+
+.remote-app {
+  max-width: 560px;
+  margin: 0 auto;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.remote-head {
+  font-size: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bar);
+  color: #fff;
+  padding: 10px 12px;
+}
+.remote-conn {
+  font-size: 13px;
+  color: #ffd84a;
+}
+.remote-conn.connected {
+  color: #5dff7a;
+}
+.remote-conn.error {
+  color: #ff8080;
+}
+.remote-join {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 16px;
+}
+.remote-join label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.remote-join input {
+  font-size: 36px;
+  letter-spacing: 6px;
+  text-align: center;
+  padding: 10px;
+  background: #000;
+  color: #22f2ff;
+  border: 1px solid var(--border);
+}
+.remote-wait {
+  padding: 16px;
+}
+.remote-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+.remote-body.stale {
+  opacity: 0.55;
+}
+.rcard {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rcard h3 {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #8fa0ff;
+}
+.rcard .btn {
+  min-height: 40px;
+}
+.rbig {
+  font-size: 20px;
+  font-weight: 600;
+}
+.rcard .ok {
+  color: #22ff22;
+}
+.rcard .bad {
+  color: #ff5a5a;
+}
+.rstats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.rstat b {
+  font-size: 24px;
+  color: #ff9a5a;
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+}
+.seg button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 8px 10px;
+  font: inherit;
+}
+.seg button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.remote-body .log {
+  max-height: 260px;
+}
+.remote-body .log-row {
+  grid-template-columns: 48px 1fr;
+}

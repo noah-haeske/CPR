@@ -4,7 +4,8 @@ import { HardwarePanel } from './ui/HardwarePanel'
 import { InstructorPanel } from './ui/InstructorPanel'
 import { Monitor } from './ui/Monitor'
 import { RescuerPanel } from './ui/RescuerPanel'
-import { audio, setDifficulty, sim, useSnapshot } from './ui/store'
+import { RoomPanel } from './ui/RoomPanel'
+import { audio, onDebriefRequest, setDifficulty, sim, useRoom, useSnapshot } from './ui/store'
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
 
@@ -12,6 +13,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('instructor')
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
+  const [roomOpen, setRoomOpen] = useState(false)
+  const roomState = useRoom()
   const { difficulty } = useSnapshot()
   const simple = difficulty === 'simple'
   const tabs: Tab[] = simple ? ['rescuer', 'instructor'] : ['rescuer', 'instructor', 'hardware']
@@ -29,6 +32,9 @@ export default function App() {
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
   }, [])
+
+  // The instructor can open the debrief from their phone.
+  useEffect(() => onDebriefRequest(() => setDebrief(true)), [])
 
   // Browsers require a gesture before audio can play.
   useEffect(() => {
@@ -69,6 +75,9 @@ export default function App() {
             </button>
           ))}
         </div>
+        <button className={`btn remote-btn ${roomState.instructors ? 'on' : ''}`} onClick={() => setRoomOpen(true)}>
+          {roomState.instructors ? '● Instructor connected' : roomState.phase === 'open' ? `Room ${roomState.code}` : 'Instructor remote'}
+        </button>
         <label className="check sound">
           <input
             type="checkbox"
@@ -103,6 +112,7 @@ export default function App() {
         </aside>
       </main>
       {debrief && <Debrief onClose={() => setDebrief(false)} />}
+      {roomOpen && <RoomPanel onClose={() => setRoomOpen(false)} />}
     </div>
   )
 }
