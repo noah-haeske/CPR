@@ -1623,3 +1623,58 @@ pre,
   border: 0;
   border-top: 1px solid var(--line);
 }
+
+/* ---------------------------------------------------------------- keyboard */
+
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border: 1px solid #5a62c8;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #10143a;
+  color: #cfd4ff;
+  font-family: inherit;
+  font-size: 0.75em;
+  line-height: 1.5;
+  text-align: center;
+  vertical-align: middle;
+}
+.chest {
+  cursor: default;
+  transition: transform 0.06s ease-out;
+}
+.chest.down {
+  transition-duration: 0.03s;
+}
+.chest:active {
+  cursor: default;
+}
+.chest-hint kbd {
+  background: #fff3e8;
+  color: #4a2c18;
+  border-color: #8a5a3a;
+}
+.key-help {
+  max-width: 460px;
+}
+.key-help table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.key-help td {
+  padding: 5px 4px;
+  border-bottom: 1px solid #1a1f60;
+}
+.key-help td:first-child {
+  width: 80px;
+}
+.keys-btn kbd {
+  margin-left: 4px;
+}
+.app-header h1,
+.app-header .btn,
+.app-header .difficulty button {
+  white-space: nowrap;
+}

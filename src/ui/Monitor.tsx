@@ -266,11 +266,11 @@ export function Monitor() {
         )}
         <div className="ctrl-row therapy">
           {simple ? (
-            <span className="therapy-hint">Press the flashing Shock button when the AED tells you to.</span>
+            <span className="therapy-hint">Press the flashing Shock button (or S) when the AED tells you to.</span>
           ) : (
             <>
               <button className="tbtn" disabled={d.mode !== 'aed'} onClick={() => aedTrainer.press('analyze')}>
-                Analyze
+                Analyze <kbd>A</kbd>
               </button>
               <span className="step-num">1</span>
               <div className="energy-rocker">
@@ -284,7 +284,7 @@ export function Monitor() {
               </div>
               <span className="step-num">2</span>
               <button className="tbtn charge" disabled={!manual} onClick={() => aedTrainer.press('charge')}>
-                Charge
+                Charge <kbd>C</kbd>
               </button>
               <span className="step-num">3</span>
             </>
@@ -293,7 +293,7 @@ export function Monitor() {
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
               <path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor" />
             </svg>
-            Shock
+            Shock <kbd>S</kbd>
           </button>
         </div>
       </div>

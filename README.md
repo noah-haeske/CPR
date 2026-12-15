@@ -18,6 +18,23 @@ Switch in the header; the choice is remembered.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
+## Keyboard controls
+
+The keyboard is the main way to do CPR. Press **?** in the app for the list.
+
+| Key | Action |
+| --- | --- |
+| Space | Chest compression (hold = chest down, release = recoil) |
+| V | Give a breath |
+| P | AED pads on / off |
+| A | Analyze (AED) |
+| S | Shock (when ready) |
+| K | Check pulse |
+| M | Metronome on / off |
+| Enter | Start / pause |
+| D | Debrief |
+| C, [ ], Y, N | Advanced: charge, energy down/up, sync, blood pressure |
+
 ## Class mode
 
 One instructor phone can run several trainee tablets at once.
@@ -103,8 +120,8 @@ npm run build    # static site in dist/
 
 1. **Instructor** tab: pick "ALS: witnessed VF arrest", then **Load / reset**
    and **Start**.
-2. About 35 s in, the patient arrests. In the **Rescuer** tab, drag down on the
-   chest (or tap the space bar) to do compressions, and press **V** to ventilate.
+2. About 35 s in, the patient arrests. Press **Space** once per compression
+   (the chest picture moves with it) and **V** to ventilate.
    You can also turn on Auto-CPR for a partner.
 3. Tick **Defib pads**, switch the monitor to **Manual**, then **Charge** while
    compressions continue, and **Shock**.

@@ -7,7 +7,7 @@ import { BaseAdapter, type HardwareCapability, type HardwareCommand } from './ty
 export class VirtualManikin extends BaseAdapter {
   readonly id = 'virtual-manikin'
   readonly name = 'Virtual CPR manikin'
-  readonly description = 'On-screen manikin: drag down on the chest, tap the space bar, or use auto-CPR.'
+  readonly description = 'On-screen manikin: press Space to compress, or use auto-CPR.'
   readonly capabilities: HardwareCapability[] = ['compressions', 'ventilations', 'pads']
 
   async connect() {
