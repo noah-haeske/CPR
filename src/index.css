@@ -1541,3 +1541,85 @@ pre,
 .import-modal {
   max-width: 480px;
 }
+
+/* ---------------------------------------------------------------- class mode */
+
+.room-tabs {
+  margin: 6px 0 10px;
+}
+.class-join {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  margin: 10px 0;
+}
+.class-join label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.class-join input {
+  background: #000;
+  color: inherit;
+  border: 1px solid var(--border);
+  padding: 8px;
+  font: inherit;
+  font-size: 18px;
+}
+.class-code-box {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.room-qr.small-qr {
+  width: 170px;
+  height: 170px;
+}
+.room-qr.small-qr img {
+  width: 160px;
+  height: 160px;
+}
+.class-code-box .room-code {
+  font-size: 36px;
+}
+.board {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.board th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #8fa0ff;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.board td {
+  padding: 6px 4px;
+  border-bottom: 1px solid #1a1f60;
+  font-variant-numeric: tabular-nums;
+}
+.board tr {
+  cursor: pointer;
+}
+.board tr.leader .board-name::before {
+  content: '★ ';
+  color: #ffd84a;
+}
+.board-name {
+  font-weight: 600;
+}
+.board .ok {
+  color: #22ff22;
+}
+.board .bad {
+  color: #ff5a5a;
+}
+.remote-join hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}

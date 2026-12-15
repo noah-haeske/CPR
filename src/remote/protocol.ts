@@ -240,3 +240,5 @@ export function normalizeRoomCode(input: string): string | null {
 }
 
 export const peerIdForRoom = (code: string) => `cpr-trainer-room-${code}`
+
+export const classPeerId = (code: string) => `cpr-trainer-class-${code}`

@@ -18,6 +18,16 @@ Switch in the header; the choice is remembered.
 - **Advanced (ALS):** everything below, including manual defib, sync,
   capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
 
+## Class mode
+
+One instructor phone can run several trainee tablets at once.
+
+1. On the phone, open the site with `?join` (or `?teach` to go straight there) and press **Start a class**. It shows a class code and QR code.
+2. On each tablet, scan the QR code, or press **Instructor remote → Join a class**, type the code and a name.
+3. The phone shows a live leaderboard (rate, depth, compression fraction, score) and can load a scenario, start, pause, switch BLS/ALS or show the debrief on every tablet at once. Tap a trainee to see their patient and control just that tablet.
+
+Tablets stream their status straight to the phone over WebRTC, like the single instructor remote. The scenario list only offers scenarios every tablet has.
+
 ## Scenario builder
 
 Instructors can script their own cases (Scenario tab, **Scenario builder**): a starting rhythm and vitals, then steps of the form "when X, do Y".
