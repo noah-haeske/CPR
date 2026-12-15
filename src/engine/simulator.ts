@@ -30,7 +30,7 @@ import type {
 
 export const ENERGY_LEVELS = [2, 5, 10, 15, 20, 30, 50, 70, 100, 120, 150, 200, 300, 360]
 export const AED_ENERGY_SEQUENCE = [150, 150, 200]
-export const AED_ANALYSIS_SECONDS = 6
+export const AED_ANALYSIS_SECONDS = 5
 export const AED_CPR_SECONDS = 120
 export const CHARGE_TIMEOUT_SECONDS = 60
 /** Seconds of apnea to go from fully oxygenated to fully depleted. */
@@ -918,8 +918,8 @@ export class Simulator {
       const policy = this.scenario?.shockPolicy
       let success: boolean
       if (this.difficulty === 'simple') {
-        // BLS mode: the first shock works after 30 s of CPR; otherwise the second one does.
-        success = this.cpr.compressingSeconds >= 30 || ctx.shockNumber >= 2
+        // BLS mode: any shock into a shockable rhythm works, so early AED use is rewarded.
+        success = true
       } else if (policy?.convertOnShock !== undefined) {
         const enoughCpr = this.perfusionReserve >= (policy.minPerfusion ?? 0.25) ||
           (this.arrestOnset !== null && this.time - this.arrestOnset < 60)

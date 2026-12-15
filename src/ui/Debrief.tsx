@@ -1,7 +1,9 @@
 import { CPR_TARGETS } from '../engine/cpr'
 import { describeRhythm } from '../engine/rhythms'
 import { findScenario } from '../engine/scenarios'
+import { scoreRun, type ScoreStatus } from '../engine/score'
 import { DRUGS, fmtClock, fmtSec } from '../engine/simulator'
+import { useState } from 'react'
 import { EventLog } from './EventLog'
 import { sim, useSnapshot } from './store'
 
@@ -9,8 +11,13 @@ function grade(ok: boolean | null) {
   return ok === null ? '' : ok ? 'ok' : 'bad'
 }
 
+const STATUS_TEXT: Record<ScoreStatus, string> = { pass: '✓ Pass', close: '~ Close', fail: '✗ Not met', na: '—' }
+
 export function Debrief({ onClose }: { onClose: () => void }) {
+  const [trainee, setTrainee] = useState('')
+  const [today] = useState(() => new Date().toLocaleDateString())
   const s = useSnapshot()
+  const score = scoreRun(sim)
   const c = s.cpr
   const scenario = s.scenarioId ? findScenario(s.scenarioId) : null
   const toFirstComp = s.arrestOnset !== null && s.firstCompressionAfterArrest !== null ? s.firstCompressionAfterArrest - s.arrestOnset : null
@@ -81,6 +88,45 @@ export function Debrief({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </div>
+        <section className={`scorecard ${score.passed ? 'passed' : 'failed'}`}>
+          <div className="score-top">
+            <div className="score-big">
+              <b>{score.percent}%</b>
+              <span>{score.passed ? 'PASS' : 'NEEDS PRACTICE'}</span>
+            </div>
+            <div className="score-meta">
+              <label>
+                Trainee <input value={trainee} onChange={(e) => setTrainee(e.target.value)} placeholder="Name" />
+              </label>
+              <div>Date: {today}</div>
+              <div>Scenario: {s.scenarioTitle ?? 'Free play'}</div>
+              <div>Mode: {s.difficulty === 'simple' ? 'Simple (BLS)' : 'Advanced (ALS)'}</div>
+              <div className="score-summary">{score.summary}</div>
+            </div>
+          </div>
+          <table className="metrics score-table">
+            <thead>
+              <tr>
+                <th>Skill</th>
+                <th>Target (AHA adult BLS)</th>
+                <th>Result</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {score.items.map((i) => (
+                <tr key={i.id} className={`st-${i.status}`}>
+                  <td>{i.label}</td>
+                  <td>{i.target}</td>
+                  <td>{i.result}</td>
+                  <td className="st">{STATUS_TEXT[i.status]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="score-sign">Instructor signature: ______________________</div>
+        </section>
+        <h2 className="detail-head">Details</h2>
         <div className="debrief-grid">
           <div>
             <h3>CPR quality</h3>
