@@ -21,6 +21,8 @@ export interface Scenario {
     patient: Partial<PatientState>
     connections?: Partial<Connections>
     mode?: MonitorMode
+    /** Starting blood oxygen content 0..1 (default 1). */
+    oxygenation?: number
   }
   timeline: ScenarioEvent[]
   /**
@@ -62,13 +64,14 @@ export const SCENARIOS: Scenario[] = [
       'Compression fraction above 80%',
     ],
     initial: {
-      patient: { rhythm: 'VF_COARSE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 80, respRate: 0, etco2: 0 },
+      patient: { rhythm: 'VF_COARSE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
       connections: NO_CONNECTIONS,
+      oxygenation: 0.6,
       mode: 'aed',
     },
     timeline: [],
     shockPolicy: { convertOnShock: 2, minPerfusion: 0.3 },
-    roscState: { rhythm: 'SINUS_TACH', rate: 104, systolic: 96, diastolic: 60, spo2: 91, respRate: 6, etco2: 40 },
+    roscState: { rhythm: 'SINUS_TACH', rate: 104, systolic: 96, diastolic: 60, spo2: 97, respRate: 6, etco2: 40 },
   },
   {
     id: 'witnessed-vf',
@@ -92,7 +95,7 @@ export const SCENARIOS: Scenario[] = [
       { at: 35, label: 'Patient becomes unresponsive and stops breathing normally', run: (s) => s.setRhythm('VF_COARSE', false) },
     ],
     shockPolicy: { convertOnShock: 2, minPerfusion: 0.3 },
-    roscState: { rhythm: 'SINUS_TACH', rate: 112, systolic: 88, diastolic: 54, spo2: 93, respRate: 8, etco2: 42 },
+    roscState: { rhythm: 'SINUS_TACH', rate: 112, systolic: 88, diastolic: 54, spo2: 97, respRate: 8, etco2: 42 },
   },
   {
     id: 'pvt',
@@ -107,8 +110,9 @@ export const SCENARIOS: Scenario[] = [
       'Resume CPR immediately after each shock',
     ],
     initial: {
-      patient: { rhythm: 'VT', hasPulse: false, rate: 192, systolic: 0, diastolic: 0, spo2: 85, respRate: 0, etco2: 0 },
+      patient: { rhythm: 'VT', hasPulse: false, rate: 192, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
       connections: { ...NO_CONNECTIONS },
+      oxygenation: 0.6,
     },
     timeline: [
       {
@@ -135,8 +139,9 @@ export const SCENARIOS: Scenario[] = [
       'Recognise the change to VF at a rhythm check and shock',
     ],
     initial: {
-      patient: { rhythm: 'ASYSTOLE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 70, respRate: 0, etco2: 0, tempC: 35.4 },
+      patient: { rhythm: 'ASYSTOLE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0, tempC: 35.4 },
       connections: { ...NO_CONNECTIONS },
+      oxygenation: 0.3,
     },
     timeline: [],
     shockPolicy: { convertOnShock: 1, minPerfusion: 0.35 },
@@ -161,11 +166,12 @@ export const SCENARIOS: Scenario[] = [
       'Epinephrine early, consider reversible causes (Hs and Ts)',
     ],
     initial: {
-      patient: { rhythm: 'SINUS_BRADY', hasPulse: false, rate: 48, systolic: 0, diastolic: 0, spo2: 60, respRate: 0, etco2: 0 },
+      patient: { rhythm: 'SINUS_BRADY', hasPulse: false, rate: 48, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
       connections: { ...NO_CONNECTIONS },
+      oxygenation: 0.05,
     },
     timeline: [],
-    roscState: { rhythm: 'SINUS_TACH', rate: 118, systolic: 102, diastolic: 64, spo2: 90, respRate: 4, etco2: 48 },
+    roscState: { rhythm: 'SINUS_TACH', rate: 118, systolic: 102, diastolic: 64, spo2: 97, respRate: 4, etco2: 48 },
     onTick: (s) => {
       if (s.patient.hasPulse) return
       const goodVents = s.cpr.ventilations.filter((v) => v.volumeMl >= 400 && v.volumeMl <= 700).length
