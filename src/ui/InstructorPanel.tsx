@@ -74,18 +74,24 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
       </section>
 
       <section>
-        <h3>Patient (hidden from trainee)</h3>
+        <h3>Patient truth (hidden from trainee)</h3>
         <div className="truth">
           <div>
             <b>{s.rhythmLabel}</b> {p.rate ? `${p.rate}/min` : ''} · {p.hasPulse ? 'pulse' : 'NO PULSE'}
           </div>
           <div className="small">
-            BP {p.hasPulse ? `${p.systolic}/${p.diastolic}` : '—'} · SpO2 {p.spo2}% · RR {p.respRate} · EtCO2 {p.etco2}
+            BP {p.hasPulse ? `${p.systolic}/${p.diastolic}` : '—'} · best SpO2 {p.spo2}% · RR {p.respRate} · EtCO2 {p.etco2}
           </div>
           <div className="meter-row">
             <span>Coronary perfusion from CPR</span>
             <span className="meter">
               <span style={{ width: `${sim.perfusionReserve * 100}%` }} />
+            </span>
+          </div>
+          <div className="meter-row">
+            <span>Blood oxygen (true SpO2 {Math.round(sim.saturation)}%)</span>
+            <span className="meter">
+              <span style={{ width: `${sim.oxygenation * 100}%`, background: '#38d9ff' }} />
             </span>
           </div>
           {isShockableArrest(p.rhythm, p.hasPulse) && (
@@ -95,7 +101,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
       </section>
 
       <section>
-        <h3>Change rhythm</h3>
+        <details>
+        <summary>Change rhythm and vitals</summary>
         <div className="rhythm-grid">
           {RHYTHM_ORDER.map((r) => (
             <button
@@ -136,16 +143,12 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
             ROSC
           </button>
         </div>
-      </section>
-
-      <section>
-        <h3>Vitals</h3>
         <div className="vitals-grid">
           {(
             [
               ['systolic', 'Systolic', 0, 250],
               ['diastolic', 'Diastolic', 0, 150],
-              ['spo2', 'SpO2', 50, 100],
+              ['spo2', 'Best SpO2', 50, 100],
               ['respRate', 'Resp rate', 0, 40],
               ['etco2', 'EtCO2', 0, 80],
             ] as const
@@ -156,6 +159,7 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
             </label>
           ))}
         </div>
+        </details>
       </section>
 
       <section>

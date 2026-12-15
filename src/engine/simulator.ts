@@ -33,6 +33,10 @@ export const AED_ENERGY_SEQUENCE = [150, 150, 200]
 export const AED_ANALYSIS_SECONDS = 6
 export const AED_CPR_SECONDS = 120
 export const CHARGE_TIMEOUT_SECONDS = 60
+/** Seconds of apnea to go from fully oxygenated to fully depleted. */
+export const OXYGEN_DEPLETION_SECONDS = 180
+/** Oxygenation added by one 500 mL breath. */
+export const OXYGEN_PER_BREATH = 0.07
 /** Time constant (s) for coronary perfusion draining during a pause. */
 export const PERFUSION_DRAIN_TAU = 12
 
@@ -181,6 +185,13 @@ export class Simulator {
 
   /** Coronary perfusion reserve 0..1: builds with good CPR, drains in pauses. */
   perfusionReserve = 0
+  /**
+   * Blood oxygen content 0..1. Breaths raise it, apnea lowers it. Together
+   * with the patient's baseline SpO2 it sets the true arterial saturation.
+   */
+  oxygenation = 1
+  /** True arterial saturation (%), lagging behind its target like a real probe. */
+  saturation = 98
   private vfNoFlowSeconds = 0
   private chargeStartedAt = 0
   private chargedAt = 0
@@ -287,11 +298,13 @@ export class Simulator {
     if (s) {
       this.patient = { ...DEFAULT_PATIENT, ...s.initial.patient }
       this.connections = { ...DEFAULT_CONNECTIONS, ...s.initial.connections }
+      this.oxygenation = s.initial.oxygenation ?? 1
       this.addLog('scenario', `Scenario loaded: ${s.title}`)
       this.addLog('scenario', s.patientDescription)
     } else {
       this.addLog('scenario', 'Free play: instructor controls the patient')
     }
+    this.saturation = this.saturationTarget()
     this.scheduleFirstBeat()
     if (!this.patient.hasPulse) this.markArrest()
     if (s?.initial.mode) this.setMode(s.initial.mode)
@@ -318,6 +331,8 @@ export class Simulator {
     this.shockArtifactT = -Infinity
     this.timers = []
     this.perfusionReserve = 0
+    this.oxygenation = 1
+    this.saturation = 98
     this.vfNoFlowSeconds = 0
     this.aedShockNumber = 0
     this.lastPulseChange = 0
@@ -406,6 +421,7 @@ export class Simulator {
     const inArrest = !this.patient.hasPulse
     this.cpr.tick(now, dt, inArrest)
     this.updatePerfusion(now, dt)
+    this.updateOxygenation(dt)
     this.updateVfDegradation(dt)
     this.updateCharge(now)
     this.updateAed(now)
@@ -440,6 +456,27 @@ export class Simulator {
     const tau = compressing && flow > this.perfusionReserve ? 15 : PERFUSION_DRAIN_TAU
     this.perfusionReserve += ((compressing ? flow : 0) - this.perfusionReserve) * (dt / tau)
     this.perfusionReserve = Math.min(1, Math.max(0, this.perfusionReserve))
+  }
+
+  /** Saturation the patient would settle at with the current oxygenation. */
+  saturationTarget(): number {
+    const base = this.patient.spo2
+    return base - (base - 45) * Math.pow(1 - this.oxygenation, 1.5)
+  }
+
+  private updateOxygenation(dt: number) {
+    const p = this.patient
+    const breathing = p.hasPulse ? Math.min(1, p.respRate / 12) : 0
+    if (breathing > this.oxygenation) {
+      // Spontaneous breathing restores oxygenation over ~30 s.
+      this.oxygenation += (breathing - this.oxygenation) * (dt / 30)
+    } else {
+      // Apnea (or too-slow breathing): oxygen runs down over ~3 minutes.
+      this.oxygenation -= (dt / OXYGEN_DEPLETION_SECONDS) * (1 - breathing)
+    }
+    this.oxygenation = Math.min(1, Math.max(0, this.oxygenation))
+    // Pulse-oximeter style lag.
+    this.saturation += (this.saturationTarget() - this.saturation) * Math.min(1, dt / 12)
   }
 
   private updateVfDegradation(dt: number) {
@@ -625,6 +662,8 @@ export class Simulator {
     this.cpr.addVentilation(now, v)
     const peak = this.currentEtco2Target(now) * Math.min(1, v.volumeMl / 350)
     this.breaths.push({ t: now, peak, ti: 1 })
+    // Oxygen delivered; volumes above ~600 mL add nothing more.
+    this.oxygenation = Math.min(1, this.oxygenation + OXYGEN_PER_BREATH * Math.min(1.2, v.volumeMl / 500))
     let note = ''
     if (v.volumeMl > 700) note = ' (excessive volume)'
     else if (v.volumeMl < 300) note = ' (inadequate volume)'
@@ -1014,6 +1053,11 @@ export class Simulator {
       this.setRhythm(rhythm ?? this.patient.rhythm, hasPulse ?? this.patient.hasPulse, rest.rate)
     }
     this.patient = { ...this.patient, ...rest }
+    if (rest.spo2 !== undefined) {
+      // Instructor override: show the chosen value now.
+      this.oxygenation = 1
+      this.saturation = rest.spo2
+    }
     this.notify()
   }
 
@@ -1038,7 +1082,7 @@ export class Simulator {
       rate: 108,
       systolic: 92,
       diastolic: 56,
-      spo2: 92,
+      spo2: 97,
       respRate: 8,
       etco2: 38,
       ...r,
@@ -1046,6 +1090,8 @@ export class Simulator {
     this.nextBeatT = this.time + 0.2
     this.nextSpontBreathT = this.time + 3
     this.roscEtco2Boost = 1
+    // The probe picks up a low reading first, then it moves toward the target.
+    this.saturation = Math.min(this.saturationTarget(), 86)
     this.lastPulseChange = this.time
     if (this.roscAt === null) this.roscAt = this.time
     this.awaitingPostShock = null
@@ -1146,7 +1192,7 @@ export class Simulator {
     const p = this.patient
     const hr = this.displayedHr()
     const perfusing = p.hasPulse && this.time - this.lastPulseChange > 4
-    const spo2 = this.connections.spo2Probe && perfusing ? Math.round(p.spo2) : null
+    const spo2 = this.connections.spo2Probe && perfusing ? Math.round(this.saturation) : null
     const pulseRate = spo2 !== null ? p.rate : null
     const { etco2, rr } = this.displayedEtco2()
     const nextEvents = this.scenario

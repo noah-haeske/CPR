@@ -249,3 +249,49 @@ describe('AED pause tuning', () => {
     expect(sim.patient.hasPulse).toBe(false)
   })
 })
+
+describe('Oxygenation and SpO2', () => {
+  function roscPatient(oxygenation: number) {
+    const sim = makeSim()
+    sim.setRhythm('VF_COARSE', false)
+    sim.oxygenation = oxygenation
+    sim.achieveRosc('test')
+    sim.setVitals({ respRate: 0 }) // apneic after ROSC
+    return sim
+  }
+
+  it('SpO2 falls without breaths', () => {
+    const sim = roscPatient(0.9)
+    sim.step(10)
+    const early = sim.getSnapshot().spo2!
+    sim.step(120)
+    expect(sim.getSnapshot().spo2!).toBeLessThan(early - 5)
+  })
+
+  it('SpO2 climbs with good ventilation', () => {
+    const sim = roscPatient(0.4)
+    sim.step(10)
+    const early = sim.getSnapshot().spo2!
+    for (let i = 0; i < 12; i++) {
+      sim.ventilate({ volumeMl: 500 })
+      sim.step(6)
+    }
+    expect(sim.getSnapshot().spo2!).toBeGreaterThan(early + 5)
+    expect(sim.getSnapshot().spo2!).toBeGreaterThanOrEqual(90)
+  })
+
+  it('30:2 CPR with breaths keeps oxygen up; compressions alone let it fall', () => {
+    const sim = makeSim('bls-aed')
+    const start = sim.oxygenation
+    for (let i = 0; i < 6; i++) {
+      doCpr(sim, 16)
+      sim.ventilate({ volumeMl: 500 })
+      sim.ventilate({ volumeMl: 500 })
+      sim.step(3)
+    }
+    expect(sim.oxygenation).toBeGreaterThanOrEqual(start)
+    const noBreaths = makeSim('bls-aed')
+    doCpr(noBreaths, 114)
+    expect(noBreaths.oxygenation).toBeLessThan(start - 0.3)
+  })
+})
