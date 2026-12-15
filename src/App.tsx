@@ -6,6 +6,7 @@ import { InstructorPanel } from './ui/InstructorPanel'
 import { Monitor } from './ui/Monitor'
 import { RescuerPanel } from './ui/RescuerPanel'
 import { RoomPanel } from './ui/RoomPanel'
+import { ImportPrompt, ScenarioBuilder } from './ui/ScenarioBuilder'
 import { audio, onDebriefRequest, setDifficulty, sim, useRoom, useSnapshot } from './ui/store'
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
@@ -24,6 +25,8 @@ export default function App() {
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
   const [roomOpen, setRoomOpen] = useState(false)
+  const [builder, setBuilder] = useState(false)
+  const [sharedScenario, setSharedScenario] = useState(() => new URLSearchParams(location.search).get('scenario'))
   const [coach, setCoachState] = useState(savedCoach)
   const setCoach = (on: boolean) => {
     setCoachState(on)
@@ -137,7 +140,7 @@ export default function App() {
             <RescuerPanel />
           </div>
           <div hidden={tab !== 'instructor'}>
-            <InstructorPanel onDebrief={() => setDebrief(true)} />
+            <InstructorPanel onDebrief={() => setDebrief(true)} onBuilder={() => setBuilder(true)} />
           </div>
           <div hidden={tab !== 'hardware' || simple}>
             <HardwarePanel />
@@ -146,6 +149,19 @@ export default function App() {
       </main>
       {debrief && <Debrief onClose={() => setDebrief(false)} />}
       {roomOpen && <RoomPanel onClose={() => setRoomOpen(false)} />}
+      {builder && <ScenarioBuilder onClose={() => setBuilder(false)} />}
+      {sharedScenario && (
+        <ImportPrompt
+          code={sharedScenario}
+          onDone={() => {
+            setSharedScenario(null)
+            setTab('instructor')
+            const u = new URL(location.href)
+            u.searchParams.delete('scenario')
+            history.replaceState(null, '', u)
+          }}
+        />
+      )}
     </div>
   )
 }

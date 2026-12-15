@@ -6,6 +6,7 @@ import { WebSerialAdapter } from '../hardware/serial'
 import { AutoCpr, VirtualAedTrainer, VirtualManikin } from '../hardware/virtual'
 import { RoomHost, type HostState } from '../remote/link'
 import { AudioEngine } from './audio'
+import './library'
 
 /** App-wide singletons: one simulated patient + monitor and its devices. */
 export const sim = new Simulator()

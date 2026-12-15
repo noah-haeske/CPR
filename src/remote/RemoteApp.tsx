@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { CprCue } from '../engine/cpr'
 import { RHYTHMS, RHYTHM_ORDER } from '../engine/rhythms'
-import { findScenario, scenariosFor } from '../engine/scenarios'
 import { fmtClock } from '../engine/simulator'
 import type { RhythmId } from '../engine/types'
 import { RoomRemote } from './link'
@@ -123,7 +122,6 @@ function Controls({ s, live }: { s: RemoteStatus; live: boolean }) {
   const [rate, setRate] = useState(t.rate || RHYTHMS[t.rhythm].defaultRate)
   const [vitals, setVitals] = useState<Record<RemoteVital, number> | null>(null)
   const shownVitals = vitals ?? { systolic: t.systolic, diastolic: t.diastolic, spo2: t.spo2, respRate: t.respRate, etco2: t.etco2 }
-  const scenario = findScenario(scenarioId)
   const c = s.cpr
 
   return (
@@ -206,9 +204,9 @@ function Controls({ s, live }: { s: RemoteStatus; live: boolean }) {
         <div className="row">
           <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} className="grow">
             {!simple && <option value="">Free play (instructor-driven)</option>}
-            {scenariosFor(s.difficulty).map((sc) => (
+            {s.scenarios.map((sc) => (
               <option key={sc.id} value={sc.id}>
-                {sc.title}
+                {sc.custom ? `★ ${sc.title}` : sc.title}
               </option>
             ))}
           </select>
@@ -216,7 +214,7 @@ function Controls({ s, live }: { s: RemoteStatus; live: boolean }) {
             Load / reset
           </button>
         </div>
-        {scenario && <p className="small muted">{scenario.patientDescription}</p>}
+        {scenarioId === s.scenarioId && s.scenarioDescription && <p className="small muted">{s.scenarioDescription}</p>}
         <div className="row">
           <button className="btn good" onClick={() => send({ t: 'rosc' })}>
             Give ROSC now

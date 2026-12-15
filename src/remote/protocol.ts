@@ -6,12 +6,12 @@
  */
 import type { CprCue } from '../engine/cpr'
 import { RHYTHMS } from '../engine/rhythms'
-import { findScenario } from '../engine/scenarios'
+import { findScenario, scenariosFor } from '../engine/scenarios'
 import { scoreRun } from '../engine/score'
 import type { Difficulty, Simulator } from '../engine/simulator'
 import type { AedPhase, LogEntry, MonitorMode, RhythmId } from '../engine/types'
 
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 
 /** Vitals the instructor can set directly. */
 export const REMOTE_VITALS = ['systolic', 'diastolic', 'spo2', 'respRate', 'etco2'] as const
@@ -47,6 +47,9 @@ export interface RemoteStatus {
   difficulty: Difficulty
   scenarioId: string | null
   scenarioTitle: string | null
+  scenarioDescription: string | null
+  /** Scenarios the instructor can load (includes ones built on the trainee device). */
+  scenarios: { id: string; title: string; custom: boolean }[]
   /** What is really going on with the patient (hidden from the trainee). */
   truth: {
     rhythm: RhythmId
@@ -97,6 +100,8 @@ export function buildStatus(sim: Simulator): RemoteStatus {
     difficulty: s.difficulty,
     scenarioId: s.scenarioId,
     scenarioTitle: s.scenarioTitle,
+    scenarioDescription: (s.scenarioId && findScenario(s.scenarioId)?.patientDescription) || null,
+    scenarios: scenariosFor(s.difficulty).map((sc) => ({ id: sc.id, title: sc.title, custom: !!sc.custom })),
     truth: {
       rhythm: p.rhythm,
       rhythmLabel: s.rhythmLabel,

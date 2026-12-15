@@ -6,7 +6,7 @@ import type { RhythmId } from '../engine/types'
 import { EventLog } from './EventLog'
 import { room, sim, useRoom, useSnapshot } from './store'
 
-export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
+export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => void; onBuilder: () => void }) {
   const s = useSnapshot()
   const [scenarioId, setScenarioId] = useState(s.scenarioId ?? '')
   const [rhythm, setRhythm] = useState<RhythmId>(s.patient.rhythm)
@@ -42,11 +42,24 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
         <div className="row">
           <select value={scenarioId} onChange={(e) => setScenarioId(e.target.value)} className="grow">
             {!simple && <option value="">Free play (instructor-driven)</option>}
-            {scenariosFor(s.difficulty).map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                {sc.title}
-              </option>
-            ))}
+            {scenariosFor(s.difficulty)
+              .filter((sc) => !sc.custom)
+              .map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.title}
+                </option>
+              ))}
+            {scenariosFor(s.difficulty).some((sc) => sc.custom) && (
+              <optgroup label="My scenarios">
+                {scenariosFor(s.difficulty)
+                  .filter((sc) => sc.custom)
+                  .map((sc) => (
+                    <option key={sc.id} value={sc.id}>
+                      {sc.title}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
           <button className="btn" onClick={load}>
             Load / reset
@@ -81,6 +94,9 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
           ))}
           <button className="btn" onClick={onDebrief}>
             Debrief
+          </button>
+          <button className="btn" onClick={onBuilder}>
+            Scenario builder
           </button>
         </div>
         {s.nextScenarioEvents.length > 0 && (

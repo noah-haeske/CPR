@@ -38,6 +38,8 @@ export interface Scenario {
   /** Return true if the scenario fully handled the drug's effect. */
   onDrug?: (sim: Simulator, drug: DrugId) => boolean | void
   onTick?: (sim: Simulator, dt: number) => void
+  /** Built by an instructor in the scenario builder. */
+  custom?: boolean
 }
 
 const NO_CONNECTIONS: Partial<Connections> = {
@@ -233,10 +235,22 @@ export const SCENARIOS: Scenario[] = [
   },
 ]
 
+let customScenarios: Scenario[] = []
+
+/** Instructor-built scenarios (see custom.ts), listed after the built-in ones. */
+export function setCustomScenarios(list: Scenario[]) {
+  customScenarios = list
+}
+
+export function allScenarios(): Scenario[] {
+  return [...SCENARIOS, ...customScenarios]
+}
+
 export function scenariosFor(difficulty: 'simple' | 'advanced'): Scenario[] {
-  return difficulty === 'simple' ? SCENARIOS.filter((s) => s.audience === 'BLS') : SCENARIOS
+  const all = allScenarios()
+  return difficulty === 'simple' ? all.filter((s) => s.audience === 'BLS') : all
 }
 
 export function findScenario(id: string): Scenario | undefined {
-  return SCENARIOS.find((s) => s.id === id)
+  return allScenarios().find((s) => s.id === id)
 }
