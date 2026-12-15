@@ -4,7 +4,7 @@ import { findScenario, scenariosFor } from '../engine/scenarios'
 import { fmtClock } from '../engine/simulator'
 import type { RhythmId } from '../engine/types'
 import { EventLog } from './EventLog'
-import { sim, useSnapshot } from './store'
+import { room, sim, useRoom, useSnapshot } from './store'
 
 export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
   const s = useSnapshot()
@@ -13,6 +13,8 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
   const [pulse, setPulse] = useState(true)
   const [rate, setRate] = useState(RHYTHMS[s.patient.rhythm].defaultRate)
   const simple = s.difficulty === 'simple'
+  // With an instructor on their phone, keep the patient's hidden state off the trainee's screen.
+  const remote = useRoom().instructors > 0
   // Keep the picker in step when the scenario is reloaded elsewhere (e.g. mode switch).
   const [loadedId, setLoadedId] = useState(s.scenarioId)
   if (loadedId !== s.scenarioId) {
@@ -27,6 +29,14 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
 
   return (
     <div className="panel instructor">
+      {remote && (
+        <section className="remote-banner">
+          <b>The instructor is running this scenario from their phone.</b>
+          <button className="btn tiny" onClick={() => room.close()}>
+            Disconnect
+          </button>
+        </section>
+      )}
       <section>
         <h3>Scenario</h3>
         <div className="row">
@@ -80,7 +90,7 @@ export function InstructorPanel({ onDebrief }: { onDebrief: () => void }) {
         )}
       </section>
 
-      {!simple && (
+      {!simple && !remote && (
       <>
       <section>
         <h3>Patient truth (hidden from trainee)</h3>
