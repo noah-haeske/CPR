@@ -4,7 +4,7 @@ import { HardwarePanel } from './ui/HardwarePanel'
 import { InstructorPanel } from './ui/InstructorPanel'
 import { Monitor } from './ui/Monitor'
 import { RescuerPanel } from './ui/RescuerPanel'
-import { audio, sim } from './ui/store'
+import { audio, setDifficulty, sim, useSnapshot } from './ui/store'
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
 
@@ -12,6 +12,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('instructor')
   const [debrief, setDebrief] = useState(false)
   const [sound, setSound] = useState(audio.enabled)
+  const { difficulty } = useSnapshot()
+  const simple = difficulty === 'simple'
+  const tabs: Tab[] = simple ? ['rescuer', 'instructor'] : ['rescuer', 'instructor', 'hardware']
+  const tabName = (t: Tab) => (t === 'rescuer' ? 'Rescuer' : t === 'instructor' ? (simple ? 'Scenario' : 'Instructor') : 'Hardware')
 
   // Simulation loop.
   useEffect(() => {
@@ -42,6 +46,29 @@ export default function App() {
       <header className="app-header">
         <h1>CPR Trainer</h1>
         <span className="muted small">Simulated patient monitor for EMS training. Not a medical device.</span>
+        <div className="difficulty" role="radiogroup" aria-label="Difficulty">
+          {(
+            [
+              ['simple', 'Simple (BLS)'],
+              ['advanced', 'Advanced (ALS)'],
+            ] as const
+          ).map(([d, label]) => (
+            <button
+              key={d}
+              role="radio"
+              aria-checked={difficulty === d}
+              className={difficulty === d ? 'on' : ''}
+              onClick={() => {
+                if (d !== difficulty) {
+                  setDifficulty(d)
+                  if (d === 'simple' && tab === 'hardware') setTab('instructor')
+                }
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <label className="check sound">
           <input
             type="checkbox"
@@ -58,9 +85,9 @@ export default function App() {
         <Monitor />
         <aside className="side">
           <nav className="tabs">
-            {(['rescuer', 'instructor', 'hardware'] as Tab[]).map((t) => (
+            {tabs.map((t) => (
               <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-                {t === 'rescuer' ? 'Rescuer' : t === 'instructor' ? 'Instructor' : 'Hardware'}
+                {tabName(t)}
               </button>
             ))}
           </nav>
@@ -70,7 +97,7 @@ export default function App() {
           <div hidden={tab !== 'instructor'}>
             <InstructorPanel onDebrief={() => setDebrief(true)} />
           </div>
-          <div hidden={tab !== 'hardware'}>
+          <div hidden={tab !== 'hardware' || simple}>
             <HardwarePanel />
           </div>
         </aside>

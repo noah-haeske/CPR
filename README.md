@@ -7,6 +7,18 @@ patient whose state follows a scenario and responds to what the rescuers do.
 
 **Training use only. This is not a medical device.**
 
+## Simple and advanced modes
+
+Switch in the header; the choice is remembered.
+
+- **Simple (BLS):** for an AHA-style BLS course. The device works as an AED
+  only: ECG, CPR feedback, voice prompts and one Shock button. Only BLS
+  scenarios are offered. Physiology is forgiving: the first shock works after
+  30 s of CPR (or the second shock in any case), there is no probe lag, and
+  VF does not degrade.
+- **Advanced (ALS):** everything below, including manual defib, sync,
+  capnography, SpO2, NIBP, drugs, all scenarios and the full physiology model.
+
 ## Features
 
 - **Monitor screen**: sweeping ECG (leads or pads), SpO2 pleth, EtCO2

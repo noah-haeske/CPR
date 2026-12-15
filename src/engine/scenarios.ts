@@ -13,6 +13,7 @@ export interface ScenarioEvent {
 export interface Scenario {
   id: string
   title: string
+  /** BLS scenarios appear in simple mode; all scenarios appear in advanced mode. */
   audience: 'BLS' | 'ALS'
   summary: string
   patientDescription: string
@@ -72,6 +73,34 @@ export const SCENARIOS: Scenario[] = [
     timeline: [],
     shockPolicy: { convertOnShock: 2, minPerfusion: 0.3 },
     roscState: { rhythm: 'SINUS_TACH', rate: 104, systolic: 96, diastolic: 60, spo2: 97, respRate: 6, etco2: 40 },
+  },
+  {
+    id: 'bls-no-shock-first',
+    title: 'BLS: no shock advised at first',
+    audience: 'BLS',
+    summary: 'The AED says no shock. Keep doing CPR; the next analysis advises a shock.',
+    patientDescription:
+      '55-year-old female collapsed at a bus stop. Unresponsive, gasping, no pulse. A bystander hands you an AED.',
+    objectives: [
+      'Start compressions right away',
+      'After "no shock advised", resume CPR immediately',
+      'Keep CPR going until the AED analyzes again',
+      'Stand clear and shock when advised',
+    ],
+    initial: {
+      patient: { rhythm: 'ASYSTOLE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
+      connections: NO_CONNECTIONS,
+      oxygenation: 0.6,
+      mode: 'aed',
+    },
+    timeline: [],
+    roscState: { rhythm: 'SINUS_TACH', rate: 100, systolic: 100, diastolic: 62, spo2: 97, respRate: 10, etco2: 40 },
+    onTick: (s) => {
+      // After the first "no shock" analysis and a minute of CPR, the heart fibrillates.
+      if (s.patient.rhythm !== 'ASYSTOLE' || s.roscAt !== null) return
+      const noShock = s.log.some((l) => l.message.includes('No shock advised'))
+      if (noShock && s.cpr.compressingSeconds > 60) s.setRhythm('VF_COARSE', false, undefined, 'Rhythm has changed to VF', true)
+    },
   },
   {
     id: 'witnessed-vf',
@@ -203,6 +232,10 @@ export const SCENARIOS: Scenario[] = [
     ],
   },
 ]
+
+export function scenariosFor(difficulty: 'simple' | 'advanced'): Scenario[] {
+  return difficulty === 'simple' ? SCENARIOS.filter((s) => s.audience === 'BLS') : SCENARIOS
+}
 
 export function findScenario(id: string): Scenario | undefined {
   return SCENARIOS.find((s) => s.id === id)

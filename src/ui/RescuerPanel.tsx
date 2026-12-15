@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CPR_TARGETS } from '../engine/cpr'
 import { DRUGS } from '../engine/simulator'
 import type { Connections, DrugId } from '../engine/types'
-import { autoCpr, manikin, sim, useSnapshot } from './store'
+import { audio, autoCpr, manikin, sim, useSnapshot } from './store'
 
 const MM_PER_PX = 0.5
 
@@ -87,6 +87,8 @@ export function RescuerPanel() {
   const [autoRate, setAutoRate] = useState(110)
   const [autoDepth, setAutoDepth] = useState(55)
   const [pulseResult, setPulseResult] = useState<string | null>(null)
+  const [metronome, setMetronome] = useState(audio.metronomeBpm > 0)
+  const simple = s.difficulty === 'simple'
 
   // Keyboard: space = compression, V = ventilation.
   useEffect(() => {
@@ -131,7 +133,7 @@ export function RescuerPanel() {
 
   return (
     <div className="panel rescuer">
-      {!s.running && <div className="notice">Press <b>Start</b> in the Instructor tab to begin.</div>}
+      {!s.running && <div className="notice">Press <b>Start</b> in the {simple ? 'Scenario' : 'Instructor'} tab to begin.</div>}
       <section>
         <h3>Chest compressions</h3>
         <ChestPad />
@@ -150,6 +152,24 @@ export function RescuerPanel() {
           </div>
         </div>
         <p className="hint">Drag down on the chest, or tap the space bar. Press V to give a breath.</p>
+        {simple ? (
+          <div className="row wrap">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={metronome}
+                onChange={(e) => {
+                  audio.setMetronome(e.target.checked ? 110 : 0)
+                  setMetronome(e.target.checked)
+                }}
+              />{' '}
+              Metronome (110/min)
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Partner does compressions
+            </label>
+          </div>
+        ) : (
         <details>
           <summary>CPR options</summary>
           <label className="check">
@@ -173,6 +193,7 @@ export function RescuerPanel() {
             <input type="checkbox" checked={lean} onChange={(e) => setLean(e.target.checked)} /> Leaning on chest (incomplete recoil)
           </label>
         </details>
+        )}
       </section>
 
       <section>
@@ -181,23 +202,27 @@ export function RescuerPanel() {
           <button className="btn big" onClick={() => manikin.ventilate(ventVol)} disabled={!s.running}>
             Give breath
           </button>
+          {!simple && (
           <label className="grow">
             Volume {ventVol} mL
             <input type="range" min={100} max={1000} step={25} value={ventVol} onChange={(e) => setVentVol(+e.target.value)} />
           </label>
+          )}
         </div>
+        {!simple && (
         <label className="check">
           <input type="checkbox" checked={s.advancedAirway} onChange={(e) => sim.setAdvancedAirway(e.target.checked)} /> Advanced airway placed
         </label>
+        )}
       </section>
 
       <section>
         <h3>Patient</h3>
         <div className="chips">
           <button className={`chip pads ${s.connections.pads ? 'on' : ''}`} onClick={() => manikin.setPads(!s.connections.pads)}>
-            Defib pads
+            {simple ? 'AED pads on chest' : 'Defib pads'}
           </button>
-          {CONNECTION_LABELS.map(([k, label]) => (
+          {!simple && CONNECTION_LABELS.map(([k, label]) => (
             <button key={k} className={`chip ${s.connections[k] ? 'on' : ''}`} onClick={() => sim.setConnection(k, !s.connections[k])}>
               {label}
             </button>
@@ -211,6 +236,7 @@ export function RescuerPanel() {
         </div>
       </section>
 
+      {!simple && (
       <section>
         <details>
           <summary>Medications (ALS)</summary>
@@ -224,6 +250,7 @@ export function RescuerPanel() {
           </div>
         </details>
       </section>
+      )}
     </div>
   )
 }

@@ -111,6 +111,7 @@ export interface MonitorSnapshot {
   alarms: Alarm[]
   alarmsSilencedFor: number
   advancedAirway: boolean
+  difficulty: Difficulty
   scenarioId: string | null
   scenarioTitle: string | null
   nextScenarioEvents: { at: number; label: string }[]
@@ -145,6 +146,12 @@ const DEFAULT_CONNECTIONS: Connections = {
   bpCuff: true,
 }
 
+/**
+ * simple = BLS course mode: forgiving physiology (no probe lag, no VF decay,
+ * shocks convert easily). advanced = full ALS model.
+ */
+export type Difficulty = 'simple' | 'advanced'
+
 export interface SimulatorOptions {
   random?: () => number
 }
@@ -164,6 +171,7 @@ export class Simulator {
   log: LogEntry[] = []
   logVersion = 0
   advancedAirway = false
+  difficulty: Difficulty = 'advanced'
 
   readonly ecg = new WaveChannel(250, 6)
   readonly pleth = new WaveChannel(125, 6)
@@ -171,6 +179,11 @@ export class Simulator {
   readonly cprWave = new WaveChannel(125, 6)
 
   scenario: Scenario | null = null
+
+  setDifficulty(d: Difficulty) {
+    this.difficulty = d
+    this.notify()
+  }
   private firedScenarioEvents = new Set<number>()
 
   private beats: Beat[] = []
@@ -476,11 +489,12 @@ export class Simulator {
     }
     this.oxygenation = Math.min(1, Math.max(0, this.oxygenation))
     // Pulse-oximeter style lag.
-    this.saturation += (this.saturationTarget() - this.saturation) * Math.min(1, dt / 12)
+    if (this.difficulty === 'simple') this.saturation = this.saturationTarget()
+    else this.saturation += (this.saturationTarget() - this.saturation) * Math.min(1, dt / 12)
   }
 
   private updateVfDegradation(dt: number) {
-    if (this.patient.rhythm !== 'VF_COARSE') return
+    if (this.patient.rhythm !== 'VF_COARSE' || this.difficulty === 'simple') return
     if (!this.cpr.isCompressing(this.time)) this.vfNoFlowSeconds += dt
     if (this.vfNoFlowSeconds > 240 && !this.scenario?.noVfDegradation) {
       this.setRhythm('VF_FINE', false, undefined, 'VF has degraded to fine VF (prolonged no-flow time)')
@@ -903,7 +917,10 @@ export class Simulator {
     if (isShockableArrest(rhythm, hasPulse)) {
       const policy = this.scenario?.shockPolicy
       let success: boolean
-      if (policy?.convertOnShock !== undefined) {
+      if (this.difficulty === 'simple') {
+        // BLS mode: the first shock works after 30 s of CPR; otherwise the second one does.
+        success = this.cpr.compressingSeconds >= 30 || ctx.shockNumber >= 2
+      } else if (policy?.convertOnShock !== undefined) {
         const enoughCpr = this.perfusionReserve >= (policy.minPerfusion ?? 0.25) ||
           (this.arrestOnset !== null && this.time - this.arrestOnset < 60)
         success = ctx.shockNumber >= policy.convertOnShock && enoughCpr && energyJ >= 100
@@ -1191,7 +1208,7 @@ export class Simulator {
     if (this.snapshotCache) return this.snapshotCache
     const p = this.patient
     const hr = this.displayedHr()
-    const perfusing = p.hasPulse && this.time - this.lastPulseChange > 4
+    const perfusing = p.hasPulse && (this.difficulty === 'simple' || this.time - this.lastPulseChange > 4)
     const spo2 = this.connections.spo2Probe && perfusing ? Math.round(this.saturation) : null
     const pulseRate = spo2 !== null ? p.rate : null
     const { etco2, rr } = this.displayedEtco2()
@@ -1222,6 +1239,7 @@ export class Simulator {
       alarms: this.computeAlarms(hr, spo2, etco2),
       alarmsSilencedFor: Math.max(0, this.alarmsSilencedUntil - this.time),
       advancedAirway: this.advancedAirway,
+      difficulty: this.difficulty,
       scenarioId: this.scenario?.id ?? null,
       scenarioTitle: this.scenario?.title ?? null,
       nextScenarioEvents: nextEvents,
