@@ -1,4 +1,5 @@
 import { COACH_STAGES, coachAdvice } from '../engine/coach'
+import { checkPulse, keyCpr } from './hotkeys'
 import { manikin, sim, useSnapshot } from './store'
 
 /** Step-by-step BLS coach shown beside the monitor in Simple mode. */
@@ -34,8 +35,18 @@ export function Coach({ onStart, onHide }: { onStart: () => void; onHide: () => 
         </button>
       )}
       {a.action === 'breath' && (
-        <button className="btn primary" onClick={() => manikin.ventilate(500)}>
+        <button className="btn primary" onClick={() => manikin.ventilate(keyCpr.breathMl)}>
           Give breath
+        </button>
+      )}
+      {a.action === 'pulse' && (
+        <button className="btn primary" onClick={checkPulse}>
+          Check pulse
+        </button>
+      )}
+      {a.action === 'naloxone' && (
+        <button className="btn primary" onClick={() => sim.giveDrug('naloxone')}>
+          Give naloxone
         </button>
       )}
     </div>

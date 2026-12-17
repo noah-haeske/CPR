@@ -14,7 +14,7 @@ import {
 } from '../engine/custom'
 import { RHYTHMS, RHYTHM_ORDER, describeRhythm } from '../engine/rhythms'
 import { DRUGS } from '../engine/simulator'
-import type { RhythmId } from '../engine/types'
+import type { PatientSize, RhythmId } from '../engine/types'
 import { deleteCustom, findCustom, saveCustom, useCustomDefs } from './library'
 import { download, loadCustom, shareLink } from './customActions'
 
@@ -357,6 +357,14 @@ function Editor({ def, onChange, onSave }: { def: CustomScenarioDef; onChange: (
             <select value={def.audience} onChange={(e) => onChange({ ...def, audience: e.target.value as 'BLS' | 'ALS', start: { ...st, mode: e.target.value === 'BLS' ? 'aed' : st.mode } })}>
               <option value="BLS">BLS (Simple mode)</option>
               <option value="ALS">ALS (Advanced mode)</option>
+            </select>
+          </label>
+          <label>
+            Patient
+            <select value={def.patientSize ?? 'adult'} onChange={(e) => onChange({ ...def, patientSize: e.target.value as PatientSize })}>
+              <option value="adult">Adult</option>
+              <option value="child">Child (25 kg)</option>
+              <option value="infant">Infant (6 kg)</option>
             </select>
           </label>
         </div>

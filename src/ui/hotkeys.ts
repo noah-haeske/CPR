@@ -30,8 +30,11 @@ export const HOTKEYS: Hotkey[] = [
   { key: '?', label: 'Show these keys' },
 ]
 
-/** Depth and recoil used for Space-bar compressions (Advanced mode can change them). */
-export const keyCpr = { depthMm: 55, lean: false }
+/**
+ * Depth and recoil used for Space-bar compressions, and the volume of a V-key
+ * breath. They follow the patient's size; Advanced mode can change them.
+ */
+export const keyCpr = { depthMm: 55, lean: false, breathMl: 500 }
 
 // ---------------------------------------------------------------- small shared state for the UI
 
@@ -124,7 +127,7 @@ export function useHotkeys({ onDebrief }: { onDebrief: () => void }) {
         if (!e.repeat) compressionDown()
       } else if (e.repeat) {
         handled = false
-      } else if (k === 'v') manikin.ventilate(500)
+      } else if (k === 'v') manikin.ventilate(keyCpr.breathMl)
       else if (k === 'p') manikin.setPads(!sim.getSnapshot().connections.pads)
       else if (k === 'a') aedTrainer.press('analyze')
       else if (k === 's') aedTrainer.press('shock')

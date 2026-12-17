@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CPR_TARGETS } from '../engine/cpr'
-import { DRUGS } from '../engine/simulator'
+import { ASSESSMENTS, CAUSES, TREATMENTS } from '../engine/causes'
+import { DRUGS, drugDose } from '../engine/simulator'
 import type { Connections, DrugId } from '../engine/types'
 import { checkPulse, keyCpr, toggleMetronome, useKeyState } from './hotkeys'
 import { audio, autoCpr, manikin, sim, useSnapshot } from './store'
@@ -38,7 +38,7 @@ function Chest() {
         </div>
       </div>
       <div className="depth-gauge" aria-label="Compression depth">
-        <div className="depth-target" style={{ top: pct(CPR_TARGETS.depthMinMm), height: pct(CPR_TARGETS.depthMaxMm - CPR_TARGETS.depthMinMm) }} />
+        <div className="depth-target" style={{ top: pct(s.targets.depthMinMm), height: pct(s.targets.depthMaxMm - s.targets.depthMinMm) }} />
         <div className="depth-fill" style={{ height: pct(depth) }} />
         <span className="depth-num">{Math.round(depth)} mm</span>
       </div>
@@ -53,20 +53,88 @@ const CONNECTION_LABELS: [keyof Connections, string][] = [
   ['bpCuff', 'BP cuff'],
 ]
 
-const DRUG_ORDER: DrugId[] = ['epinephrine', 'amiodarone300', 'amiodarone150', 'lidocaine', 'atropine', 'adenosine6', 'adenosine12']
+const DRUG_ORDER: DrugId[] = ['epinephrine', 'amiodarone300', 'amiodarone150', 'lidocaine', 'atropine', 'adenosine6', 'adenosine12', 'naloxone']
+
+const SIZE_TEXT = { adult: 'Adult', child: 'Child', infant: 'Infant' } as const
+
+/** H's and T's: assess the patient, name a cause, treat it (Advanced mode). */
+function CauseWorkup() {
+  const s = useSnapshot()
+  const w = s.workup
+  const found = new Map(w.assessed.map((a) => [a.id, a.finding]))
+  return (
+    <details open={w.cause !== null} className="workup">
+      <summary>Find the cause (H’s and T’s)</summary>
+      <p className="hint">Assess the patient for clues, mark what you suspect, then treat it.</p>
+      <div className="assess-grid">
+        {ASSESSMENTS.map((a) => (
+          <button key={a.id} className={`btn small ${found.has(a.id) ? 'on' : ''}`} onClick={() => sim.assess(a.id)} disabled={!s.running}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      {w.assessed.length > 0 && (
+        <ul className="findings">
+          {w.assessed.map((a) => (
+            <li key={a.id}>
+              <b>{ASSESSMENTS.find((x) => x.id === a.id)?.label}:</b> {a.finding}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="ht-cols">
+        {(['H', 'T'] as const).map((g) => (
+          <div key={g}>
+            <h4>{g}’s</h4>
+            <div className="chips">
+              {CAUSES.filter((c) => c.group === g).map((c) => (
+                <button key={c.id} className={`chip ${w.suspected.includes(c.id) ? 'on' : ''}`} onClick={() => sim.toggleSuspect(c.id)}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <h4>Treat</h4>
+      <div className="drug-grid">
+        {TREATMENTS.map((t) => (
+          <button key={t.id} className="btn drug" onClick={() => sim.treat(t.id)} disabled={!s.running}>
+            {t.label}
+            <small>{t.detail}</small>
+          </button>
+        ))}
+      </div>
+    </details>
+  )
+}
 
 export function RescuerPanel() {
   const s = useSnapshot()
-  const [kbDepth, setKbDepth] = useState(keyCpr.depthMm)
+  const [kbDepth, setKbDepth] = useState(() => Math.round((sim.cpr.targets.depthMinMm + sim.cpr.targets.depthMaxMm) / 2))
   const [lean, setLean] = useState(keyCpr.lean)
-  const [ventVol, setVentVol] = useState(500)
+  const [ventVol, setVentVol] = useState(() => sim.cpr.targets.ventVolumeIdealMl)
   const [auto, setAuto] = useState(false)
   const [autoRate, setAutoRate] = useState(110)
-  const [autoDepth, setAutoDepth] = useState(55)
+  const [autoDepth, setAutoDepth] = useState(() => Math.round((sim.cpr.targets.depthMinMm + sim.cpr.targets.depthMaxMm) / 2))
   const { pulse } = useKeyState()
   const pulseResult = pulse ? (pulse.present ? 'Pulse present' : 'No pulse') : null
   const metronome = audio.metronomeBpm > 0
   const simple = s.difficulty === 'simple'
+  const t = s.targets
+
+  // A new patient size resets compression depth and breath size to its targets.
+  const [sizeFor, setSizeFor] = useState(t.size)
+  if (sizeFor !== t.size) {
+    setSizeFor(t.size)
+    const mid = Math.round((t.depthMinMm + t.depthMaxMm) / 2)
+    setKbDepth(mid)
+    setAutoDepth(mid)
+    setVentVol(t.ventVolumeIdealMl)
+  }
+  useEffect(() => {
+    keyCpr.breathMl = ventVol
+  }, [ventVol])
 
   useEffect(() => {
     keyCpr.depthMm = kbDepth
@@ -102,7 +170,7 @@ export function RescuerPanel() {
         <div className="stats">
           <div>
             <b>{since30}</b>
-            <span>{s.advancedAirway ? 'since breath' : 'of 30'}</span>
+            <span>{s.advancedAirway ? 'since breath' : `of ${t.ratio}`}</span>
           </div>
           <div>
             <b>{s.cpr.rate ? Math.round(s.cpr.rate) : '--'}</b>
@@ -111,6 +179,10 @@ export function RescuerPanel() {
           <div>
             <b>{Math.round(s.cpr.ccf * 100)}%</b>
             <span>CCF</span>
+          </div>
+          <div className={s.hyperventilating ? 'bad' : ''}>
+            <b>{s.cpr.ventRate}</b>
+            <span>breaths/min</span>
           </div>
         </div>
         <p className="hint">
@@ -166,11 +238,27 @@ export function RescuerPanel() {
           </button>
           {!simple && (
           <label className="grow">
-            Volume {ventVol} mL
-            <input type="range" min={100} max={1000} step={25} value={ventVol} onChange={(e) => setVentVol(+e.target.value)} />
+            Volume {ventVol} mL <span className="muted small">(target {t.ventVolumeMinMl}–{t.ventVolumeMaxMl})</span>
+            <input
+              type="range"
+              min={t.size === 'adult' ? 100 : 10}
+              max={t.size === 'adult' ? 1000 : Math.round(t.ventVolumeMaxMl * 2)}
+              step={t.size === 'adult' ? 25 : 5}
+              value={ventVol}
+              onChange={(e) => setVentVol(+e.target.value)}
+            />
           </label>
           )}
         </div>
+        <p className="hint">
+          {t.size === 'adult' ? 'In CPR: 2 breaths after every 30 compressions.' : 'In CPR: 2 breaths after every 15 compressions (two rescuers).'} With a pulse
+          {simple ? '' : ' or an advanced airway'}: 1 breath every {t.size === 'adult' ? '6' : '2–3'} seconds. Don’t bag faster.
+        </p>
+        {simple && (
+          <button className="btn" onClick={() => sim.giveDrug('naloxone')} disabled={!s.running}>
+            Give naloxone (nasal spray)
+          </button>
+        )}
         {!simple && (
         <label className="check">
           <input type="checkbox" checked={s.advancedAirway} onChange={(e) => sim.setAdvancedAirway(e.target.checked)} /> Advanced airway placed
@@ -179,7 +267,14 @@ export function RescuerPanel() {
       </section>
 
       <section>
-        <h3>Patient</h3>
+        <h3>
+          Patient{' '}
+          {t.size !== 'adult' && (
+            <span className="size-badge">
+              {SIZE_TEXT[t.size]}, {s.weightKg} kg
+            </span>
+          )}
+        </h3>
         <div className="chips">
           <button className={`chip pads ${s.connections.pads ? 'on' : ''}`} onClick={() => manikin.setPads(!s.connections.pads)}>
             {simple ? 'AED pads on chest' : 'Defib pads'} <kbd>P</kbd>
@@ -206,12 +301,18 @@ export function RescuerPanel() {
             {DRUG_ORDER.map((id) => (
               <button key={id} className="btn drug" onClick={() => sim.giveDrug(id)} disabled={!s.running}>
                 {DRUGS[id].label}
-                <small>{DRUGS[id].dose}</small>
+                <small>{drugDose(id, s.patientSize, s.weightKg)}</small>
               </button>
             ))}
           </div>
         </details>
       </section>
+      )}
+
+      {!simple && (
+        <section>
+          <CauseWorkup />
+        </section>
       )}
     </div>
   )

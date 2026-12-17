@@ -1,4 +1,4 @@
-import { CPR_TARGETS } from './cpr'
+import { causeLabel } from './causes'
 import { isShockableArrest } from './rhythms'
 import type { Simulator } from './simulator'
 
@@ -31,7 +31,7 @@ export function meanCompressionRate(sim: Simulator): number | null {
   let n = 0
   for (let i = 1; i < c.length; i++) {
     const dt = c[i].t - c[i - 1].t
-    if (dt > 0 && dt < CPR_TARGETS.pauseThreshold) {
+    if (dt > 0 && dt < sim.cpr.targets.pauseThreshold) {
       total += dt
       n++
     }
@@ -55,6 +55,8 @@ export function scoreRun(sim: Simulator): ScoreCard {
   const items: ScoreItem[] = []
   const hadArrest = snap.arrestOnset !== null
   const n = c.totalCompressions
+  const t = sim.cpr.targets
+  const adult = t.size === 'adult'
 
   const toFirstComp = snap.arrestOnset !== null && snap.firstCompressionAfterArrest !== null ? snap.firstCompressionAfterArrest - snap.arrestOnset : null
   items.push({
@@ -78,7 +80,7 @@ export function scoreRun(sim: Simulator): ScoreCard {
   items.push({
     id: 'depth',
     label: 'Compression depth',
-    target: '50–60 mm (2–2.4 in), ≥ 80%',
+    target: `${t.depthText}, ≥ 80%`,
     result: depth !== null ? `avg ${Math.round(depth)} mm, ${c.pctDepthOk}% in range` : '—',
     status: n < 10 ? 'na' : c.pctDepthOk >= 80 ? 'pass' : c.pctDepthOk >= 60 ? 'close' : 'fail',
   })
@@ -96,7 +98,7 @@ export function scoreRun(sim: Simulator): ScoreCard {
     label: 'Compression fraction (hands on chest)',
     target: '≥ 80% (60% minimum)',
     result: c.arrestSeconds > 0 ? `${Math.round(c.ccf * 100)}%` : '—',
-    status: c.arrestSeconds < 30 ? 'na' : c.ccf >= CPR_TARGETS.ccfTarget ? 'pass' : c.ccf >= 0.6 ? 'close' : 'fail',
+    status: c.arrestSeconds < 30 ? 'na' : c.ccf >= t.ccfTarget ? 'pass' : c.ccf >= 0.6 ? 'close' : 'fail',
   })
 
   items.push({
@@ -131,13 +133,90 @@ export function scoreRun(sim: Simulator): ScoreCard {
   })
 
   const vents = c.ventilations
+  const rescue = sim.rescueSeconds >= 20
   items.push({
     id: 'breaths',
-    label: 'Breaths',
-    target: 'Given, with good volume (≥ 80%)',
+    label: 'Breath volume',
+    target: `${t.ventVolumeMinMl}–${t.ventVolumeMaxMl} mL, chest rises (≥ 80%)`,
     result: vents ? `${vents} given, ${c.pctVentVolumeOk}% good` : 'None given',
-    status: !hadArrest || c.arrestSeconds < 60 ? 'na' : vents === 0 ? 'fail' : c.pctVentVolumeOk >= 80 ? 'pass' : c.pctVentVolumeOk >= 50 ? 'close' : 'fail',
+    status: (!hadArrest || c.arrestSeconds < 60) && !rescue ? 'na' : vents === 0 ? 'fail' : c.pctVentVolumeOk >= 80 ? 'pass' : c.pctVentVolumeOk >= 50 ? 'close' : 'fail',
   })
+
+  // Hyperventilation: breaths given too often, however good their volume.
+  const tooFastPct = vents ? (100 * c.ventTooFast) / vents : 0
+  items.push({
+    id: 'breath-rate',
+    label: 'Not bagging too fast',
+    target: `${t.ratio}:2 in CPR; 1 every ${adult ? '6' : '2–3'} s with a pulse or advanced airway`,
+    result: vents ? (c.ventTooFast ? `${c.ventTooFast} of ${vents} breaths too fast (peak ${peakBreathRate(sim)}/min)` : `None too fast (peak ${peakBreathRate(sim)}/min)`) : '—',
+    status: vents < 2 ? 'na' : tooFastPct <= 10 ? 'pass' : tooFastPct <= 25 ? 'close' : 'fail',
+  })
+
+  // Pulse but not breathing (e.g. opioid overdose): rescue breaths, not CPR.
+  if (rescue || sim.compressionsWithPulse > 0) {
+    const firstBreath = sim.firstRescueBreathAt !== null && sim.rescueNeededAt !== null ? sim.firstRescueBreathAt - sim.rescueNeededAt : null
+    if (rescue) {
+      items.push({
+        id: 'rescue-start',
+        label: 'Start rescue breaths quickly',
+        target: '≤ 30 s',
+        result: firstBreath !== null ? `${firstBreath.toFixed(0)} s` : 'No rescue breaths',
+        status: firstBreath === null ? 'fail' : firstBreath <= 30 ? 'pass' : firstBreath <= 60 ? 'close' : 'fail',
+      })
+      const perMin = (60 * sim.rescueBreaths) / sim.rescueSeconds
+      const [lo, hi] = adult ? [8, 12] : [17, 30]
+      const [lo2, hi2] = adult ? [6, 15] : [12, 40]
+      items.push({
+        id: 'rescue-rate',
+        label: 'Rescue breathing rate',
+        target: adult ? '1 every 6 s (8–12/min)' : '1 every 2–3 s (20–30/min)',
+        result: `${perMin.toFixed(1)}/min over ${Math.round(sim.rescueSeconds)} s`,
+        status: sim.rescueSeconds < 30 ? 'na' : perMin >= lo && perMin <= hi ? 'pass' : perMin >= lo2 && perMin <= hi2 ? 'close' : 'fail',
+      })
+    }
+    const wp = sim.compressionsWithPulse
+    items.push({
+      id: 'pulse-compressions',
+      label: 'No compressions with a pulse',
+      target: 'Check the pulse; breaths only if it is there',
+      result: wp ? `${wp} compressions with a pulse` : 'None',
+      status: wp === 0 ? 'pass' : wp <= 15 ? 'close' : 'fail',
+    })
+  }
+
+  if (sim.scenario?.expectNaloxone) {
+    const nal = snap.drugsGiven.find((d) => d.drug === 'naloxone')
+    items.push({
+      id: 'naloxone',
+      label: 'Naloxone given',
+      target: 'Suspected opioid overdose',
+      result: nal ? `at ${Math.floor(nal.t / 60)}m ${Math.round(nal.t % 60)}s` : 'Not given',
+      status: nal ? 'pass' : 'fail',
+    })
+  }
+
+  // H's and T's: find and treat the cause.
+  const cause = sim.cause
+  if (cause) {
+    const wrong = sim.suspected.filter((x) => x !== cause.cause).length
+    const found = sim.suspected.includes(cause.cause)
+    items.push({
+      id: 'cause-found',
+      label: "Found the cause (H's and T's)",
+      target: causeLabel(cause.cause),
+      result: found ? (wrong ? `Yes, plus ${wrong} other guess${wrong > 1 ? 'es' : ''}` : 'Yes') : sim.suspected.length ? `No: ${sim.suspected.map(causeLabel).join(', ')}` : 'No cause named',
+      status: found ? (wrong >= 3 ? 'close' : 'pass') : 'fail',
+    })
+    const from = snap.arrestOnset ?? 0
+    const tt = sim.causeTreatedAt !== null ? sim.causeTreatedAt - from : null
+    items.push({
+      id: 'cause-treated',
+      label: 'Treated the cause',
+      target: '≤ 5 min after arrest',
+      result: tt !== null ? `${Math.floor(tt / 60)}m ${Math.round(tt % 60)}s` : 'Not treated',
+      status: tt === null ? 'fail' : tt <= 300 ? 'pass' : tt <= 480 ? 'close' : 'fail',
+    })
+  }
 
   const unsafe = sim.log.filter((l) => l.category === 'safety').length
   items.push({
@@ -162,4 +241,16 @@ export function scoreRun(sim: Simulator): ScoreCard {
         ? 'Pass: CPR met the BLS targets.'
         : `Needs practice: ${scored.filter((i) => i.status === 'fail').map((i) => i.label.toLowerCase()).join(', ') || 'several items were only close to target'}.`
   return { items, percent, passed, summary }
+}
+
+/** Most breaths given in any 60 s window. */
+export function peakBreathRate(sim: Simulator): number {
+  const v = sim.cpr.ventilations
+  let best = 0
+  let j = 0
+  for (let i = 0; i < v.length; i++) {
+    while (v[i].t - v[j].t >= 60) j++
+    best = Math.max(best, i - j + 1)
+  }
+  return best
 }

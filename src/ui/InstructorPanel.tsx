@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { causeLabel, type CauseId } from '../engine/causes'
 import { RHYTHMS, RHYTHM_ORDER, isShockableArrest } from '../engine/rhythms'
 import { findScenario, scenariosFor } from '../engine/scenarios'
 import { fmtClock } from '../engine/simulator'
@@ -12,6 +13,7 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
   const [rhythm, setRhythm] = useState<RhythmId>(s.patient.rhythm)
   const [pulse, setPulse] = useState(true)
   const [rate, setRate] = useState(RHYTHMS[s.patient.rhythm].defaultRate)
+  const [causeChoice, setCauseChoice] = useState<CauseId | ''>('')
   const simple = s.difficulty === 'simple'
   // With an instructor on their phone, keep the patient's hidden state off the trainee's screen.
   const remote = useRemoteControlled()
@@ -24,7 +26,7 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
   const scenario = findScenario(scenarioId)
   const p = s.patient
 
-  const load = () => sim.loadScenario(findScenario(scenarioId) ?? null)
+  const load = () => sim.loadScenario(findScenario(scenarioId) ?? null, { cause: causeChoice || undefined })
   const applyRhythm = () => sim.setRhythm(rhythm, pulse, RHYTHMS[rhythm].organized ? rate : undefined)
 
   return (
@@ -71,6 +73,19 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
             Load / reset
           </button>
         </div>
+        {scenario?.causePool && (
+          <label className="row small">
+            Cause
+            <select value={causeChoice} onChange={(e) => setCauseChoice(e.target.value as CauseId | '')} className="grow">
+              <option value="">Random (hidden from the trainee)</option>
+              {scenario.causePool.map((c) => (
+                <option key={c.cause} value={c.cause}>
+                  {causeLabel(c.cause)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {scenario && (
           <div className="scenario-card">
             <p>{scenario.patientDescription}</p>
@@ -120,6 +135,12 @@ export function InstructorPanel({ onDebrief, onBuilder }: { onDebrief: () => voi
           <div>
             <b>{s.rhythmLabel}</b> {p.rate ? `${p.rate}/min` : ''} · {p.hasPulse ? 'pulse' : 'NO PULSE'}
           </div>
+          {s.workup.cause && (
+            <div className="small">
+              Cause: <b>{causeLabel(s.workup.cause)}</b>
+              {s.workup.treatedAt !== null ? ` · treated at ${fmtClock(s.workup.treatedAt)}` : ' · not treated yet'}
+            </div>
+          )}
           <div className="small">
             BP {p.hasPulse ? `${p.systolic}/${p.diastolic}` : '—'} · best SpO2 {p.spo2}% · RR {p.respRate} · EtCO2 {p.etco2}
           </div>

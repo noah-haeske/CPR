@@ -1,5 +1,6 @@
+import { CAUSE_CASES, findCauseCase, type CauseCase } from './causes'
 import type { ShockContext, Simulator } from './simulator'
-import type { Connections, DrugId, MonitorMode, PatientState } from './types'
+import type { Connections, DrugId, MonitorMode, PatientSize, PatientState } from './types'
 
 export interface ScenarioEvent {
   /** Simulation time (s) when the event fires. */
@@ -40,6 +41,15 @@ export interface Scenario {
   onTick?: (sim: Simulator, dt: number) => void
   /** Built by an instructor in the scenario builder. */
   custom?: boolean
+  /** Default adult. Sets CPR targets, breath size, ratio and weight-based doses. */
+  patientSize?: PatientSize
+  weightKg?: number
+  /** Reversible cause (H's and T's) the trainee has to find and treat. */
+  cause?: CauseCase
+  /** Pick one of these causes at random each time the scenario loads. */
+  causePool?: CauseCase[]
+  /** Score whether naloxone was given (opioid overdose). */
+  expectNaloxone?: boolean
 }
 
 const NO_CONNECTIONS: Partial<Connections> = {
@@ -51,6 +61,19 @@ const NO_CONNECTIONS: Partial<Connections> = {
 }
 
 const epiCount = (sim: Simulator) => sim.drugsGiven.filter((d) => d.drug === 'epinephrine').length
+
+/** Good-volume breaths given since the patient arrested. */
+const goodVentsSinceArrest = (sim: Simulator) => {
+  const t = sim.cpr.targets
+  const from = sim.arrestOnset ?? 0
+  return sim.cpr.ventilations.filter((v) => v.t >= from && v.volumeMl >= t.ventVolumeMinMl && v.volumeMl <= t.ventVolumeMaxMl).length
+}
+
+/** Compressions given since the patient arrested. */
+const compressionsSinceArrest = (sim: Simulator) => {
+  const from = sim.arrestOnset ?? 0
+  return sim.cpr.compressions.filter((c) => c.t >= from).length
+}
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -102,6 +125,128 @@ export const SCENARIOS: Scenario[] = [
       if (s.patient.rhythm !== 'ASYSTOLE' || s.roscAt !== null) return
       const noShock = s.log.some((l) => l.message.includes('No shock advised'))
       if (noShock && s.cpr.compressingSeconds > 60) s.setRhythm('VF_COARSE', false, undefined, 'Rhythm has changed to VF', true)
+    },
+  },
+  {
+    id: 'bls-overdose',
+    title: 'BLS: overdose, pulse but not breathing',
+    audience: 'BLS',
+    summary: 'Opioid overdose with a pulse. Rescue breathing and naloxone, not compressions.',
+    patientDescription:
+      '28-year-old male found on a bathroom floor by a friend. Unresponsive, not breathing, lips blue. A syringe and spoon are next to him.',
+    objectives: [
+      'Check for a pulse and breathing together, in under 10 seconds',
+      'Pulse but no breathing: rescue breaths, 1 every 6 seconds. No compressions.',
+      'Do not breathe too fast or too big',
+      'Give naloxone; re-check the pulse about every 2 minutes',
+      'If the pulse is lost, start CPR right away',
+    ],
+    initial: {
+      patient: { rhythm: 'SINUS_BRADY', hasPulse: true, rate: 52, systolic: 96, diastolic: 58, spo2: 97, respRate: 0, etco2: 58 },
+      connections: NO_CONNECTIONS,
+      oxygenation: 0.5,
+      mode: 'aed',
+    },
+    timeline: [],
+    expectNaloxone: true,
+    roscState: { rhythm: 'SINUS_TACH', rate: 108, systolic: 100, diastolic: 62, spo2: 97, respRate: 4, etco2: 50 },
+    onTick: (s) => {
+      const p = s.patient
+      if (p.hasPulse) {
+        if (s.roscAt !== null || s.scenarioVars.breathing) return
+        // Without breaths the heart slows and then stops.
+        const o = s.oxygenation
+        const rate = Math.round(Math.max(34, Math.min(84, 30 + 60 * o)))
+        const systolic = Math.round(Math.max(62, Math.min(118, 60 + 70 * o)))
+        if (Math.abs(rate - p.rate) >= 2 || Math.abs(systolic - p.systolic) >= 3) {
+          s.setVitals({ rate, systolic, diastolic: Math.round(systolic * 0.6) })
+        }
+        if (o < 0.08 && !s.scenarioVars.lowSince) s.scenarioVars.lowSince = s.time
+        if (o >= 0.08) s.scenarioVars.lowSince = 0
+        if (s.scenarioVars.lowSince && s.time - s.scenarioVars.lowSince > 15) {
+          s.setRhythm('SINUS_BRADY', false, 34, 'Patient has lost their pulse (hypoxic arrest)')
+        }
+        return
+      }
+      // Pulseless: oxygen and blood flow bring the pulse back.
+      if (s.roscAt === null && goodVentsSinceArrest(s) >= 8 && compressionsSinceArrest(s) >= 200) {
+        s.achieveRosc('Oxygenation restored; pulse returns')
+      }
+    },
+    onDrug: (s, drug) => {
+      if (drug !== 'naloxone') return false
+      if (!s.patient.hasPulse) {
+        s.addLog('drug', 'Naloxone: no response (the patient has no pulse; start or continue CPR)')
+        return true
+      }
+      if (s.scenarioVars.naloxone) return true
+      s.scenarioVars.naloxone = 1
+      s.schedule(75, () => {
+        if (!s.patient.hasPulse) return
+        s.setVitals({ respRate: 6 })
+        s.addLog('scenario', 'Patient takes a few slow, shallow breaths')
+        s.schedule(30, () => {
+          if (!s.patient.hasPulse) return
+          s.scenarioVars.breathing = 1
+          s.setVitals({ respRate: 14, rate: 86, systolic: 122, diastolic: 76, etco2: 42 })
+          s.addLog('scenario', 'Patient is breathing on their own and starting to move. Recovery position, keep monitoring.', 'good')
+        })
+      })
+      return true
+    },
+  },
+  {
+    id: 'bls-child-vf',
+    title: 'BLS: child collapses (AED, pediatric pads)',
+    audience: 'BLS',
+    summary: '8-year-old in VF after a ball to the chest. Child CPR depth, 15:2, AED with pediatric pads.',
+    patientDescription:
+      '8-year-old boy (about 25 kg) hit in the chest by a baseball, took a few steps and collapsed. Unresponsive, gasping, no pulse.',
+    objectives: [
+      'Start compressions within 10 s: about 5 cm (2 in), one or two hands',
+      'Two rescuers: 15 compressions to 2 breaths',
+      'Small breaths: just enough to see the chest rise',
+      'Use pediatric pads (or adult pads if that is all you have)',
+    ],
+    patientSize: 'child',
+    weightKg: 25,
+    initial: {
+      patient: { rhythm: 'VF_COARSE', hasPulse: false, rate: 0, systolic: 0, diastolic: 0, spo2: 98, respRate: 0, etco2: 0 },
+      connections: NO_CONNECTIONS,
+      oxygenation: 0.7,
+      mode: 'aed',
+    },
+    timeline: [],
+    shockPolicy: { convertOnShock: 1, minPerfusion: 0.25 },
+    roscState: { rhythm: 'SINUS_TACH', rate: 128, systolic: 92, diastolic: 56, spo2: 97, respRate: 14, etco2: 38 },
+  },
+  {
+    id: 'bls-infant',
+    title: 'BLS: infant not breathing, no pulse',
+    audience: 'BLS',
+    summary: 'Hypoxic arrest in a 4-month-old. Infant technique, small breaths, 15:2.',
+    patientDescription:
+      '4-month-old girl (about 6 kg) found limp in her crib by her mother. Not breathing, blue. No brachial pulse.',
+    objectives: [
+      'Check the brachial pulse for no more than 10 s',
+      'Compress about 4 cm (1.5 in), two thumbs or two fingers, 100–120/min',
+      'Two rescuers: 15 compressions to 2 breaths',
+      'Tiny breaths over 1 s: only enough to make the chest rise',
+      'Infant arrests are usually from lack of oxygen: breaths matter',
+    ],
+    patientSize: 'infant',
+    weightKg: 6,
+    initial: {
+      patient: { rhythm: 'SINUS_BRADY', hasPulse: false, rate: 42, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
+      connections: NO_CONNECTIONS,
+      oxygenation: 0.1,
+      mode: 'aed',
+    },
+    timeline: [],
+    roscState: { rhythm: 'SINUS_TACH', rate: 150, systolic: 78, diastolic: 46, spo2: 96, respRate: 24, etco2: 40 },
+    onTick: (s) => {
+      if (s.patient.hasPulse || s.roscAt !== null) return
+      if (goodVentsSinceArrest(s) >= 10 && s.cpr.compressingSeconds > 90) s.achieveRosc('Oxygen and good CPR restore a pulse')
     },
   },
   {
@@ -203,6 +348,17 @@ export const SCENARIOS: Scenario[] = [
     },
     timeline: [],
     roscState: { rhythm: 'SINUS_TACH', rate: 118, systolic: 102, diastolic: 64, spo2: 97, respRate: 4, etco2: 48 },
+    cause: {
+      ...findCauseCase('hypoxia')!,
+      patientDescription: '',
+      findings: {
+        history: 'Friend: used heroin about 20 minutes ago, then stopped breathing.',
+        skin: 'Blue lips and fingertips. Pinpoint pupils. Track marks on both arms.',
+        airway: 'Snoring airway; bags fine with a jaw thrust and an OPA.',
+        ecg: 'Slow, narrow complexes but no pulse.',
+      },
+      roscAfterTreatment: false,
+    },
     onTick: (s) => {
       if (s.patient.hasPulse) return
       const goodVents = s.cpr.ventilations.filter((v) => v.volumeMl >= 400 && v.volumeMl <= 700).length
@@ -232,6 +388,27 @@ export const SCENARIOS: Scenario[] = [
       { at: 90, label: 'Patient becoming more confused; BP dropping', run: (s) => s.setVitals({ systolic: 72, diastolic: 44 }) },
       { at: 240, label: 'Patient loses consciousness', run: (s) => s.setVitals({ systolic: 62, diastolic: 38 }) },
     ],
+  },
+  {
+    id: 'ht-mystery',
+    title: 'ALS: PEA arrest, find the cause',
+    audience: 'ALS',
+    summary: "PEA from a random reversible cause. Assess, work through the H's and T's, and treat it.",
+    patientDescription: 'A different patient every time.',
+    objectives: [
+      'High-quality CPR and early epinephrine for PEA',
+      "Assess the patient: history, airway, lungs, neck, skin, glucose, ECG",
+      "Name the cause from the H's and T's",
+      'Treat it: the pulse will not come back until you do',
+    ],
+    initial: {
+      patient: { rhythm: 'SINUS_TACH', hasPulse: false, rate: 130, systolic: 0, diastolic: 0, spo2: 97, respRate: 0, etco2: 0 },
+      connections: { ...NO_CONNECTIONS },
+      oxygenation: 0.5,
+    },
+    timeline: [],
+    causePool: CAUSE_CASES,
+    roscState: { rhythm: 'SINUS_TACH', rate: 116, systolic: 94, diastolic: 58, spo2: 96, respRate: 6, etco2: 40 },
   },
 ]
 
