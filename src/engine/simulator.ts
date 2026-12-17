@@ -1,4 +1,13 @@
-import { CprAnalyzer, type CprSnapshot } from './cpr'
+import { CprAnalyzer, targetsFor, type CprSnapshot, type CprTargets } from './cpr'
+import {
+  NORMAL_FINDINGS,
+  causeLabel,
+  treatmentLabel,
+  type AssessmentId,
+  type CauseCase,
+  type CauseId,
+  type TreatmentId,
+} from './causes'
 import { WaveChannel } from './channel'
 import {
   RHYTHMS,
@@ -23,6 +32,7 @@ import type {
   LogCategory,
   LogEntry,
   MonitorMode,
+  PatientSize,
   PatientState,
   RhythmId,
   VentilationInput,
@@ -48,6 +58,28 @@ export const DRUGS: Record<DrugId, { label: string; dose: string }> = {
   adenosine6: { label: 'Adenosine', dose: '6 mg rapid IV' },
   adenosine12: { label: 'Adenosine', dose: '12 mg rapid IV' },
   atropine: { label: 'Atropine', dose: '1 mg IV' },
+  naloxone: { label: 'Naloxone', dose: '4 mg nasal or 0.4–2 mg IV' },
+}
+
+/** PALS weight-based doses (per kg, max) for children and infants. */
+const PEDS_DOSES: Record<DrugId, { perKg: number; max: number; unit: string; route: string }> = {
+  epinephrine: { perKg: 0.01, max: 1, unit: 'mg', route: 'IV/IO' },
+  amiodarone300: { perKg: 5, max: 300, unit: 'mg', route: 'IV/IO' },
+  amiodarone150: { perKg: 5, max: 300, unit: 'mg', route: 'IV/IO' },
+  lidocaine: { perKg: 1, max: 100, unit: 'mg', route: 'IV/IO' },
+  adenosine6: { perKg: 0.1, max: 6, unit: 'mg', route: 'rapid IV' },
+  adenosine12: { perKg: 0.2, max: 12, unit: 'mg', route: 'rapid IV' },
+  atropine: { perKg: 0.02, max: 0.5, unit: 'mg', route: 'IV' },
+  naloxone: { perKg: 0.1, max: 2, unit: 'mg', route: 'IV/IN' },
+}
+
+/** Dose text for a drug: adult dose, or weight-based for a child or infant. */
+export function drugDose(drug: DrugId, size: PatientSize = 'adult', weightKg = 80): string {
+  if (size === 'adult') return DRUGS[drug].dose
+  const d = PEDS_DOSES[drug]
+  const mg = Math.min(d.max, d.perKg * weightKg)
+  const amount = mg < 1 ? mg.toFixed(2).replace(/0$/, '') : String(Math.round(mg * 10) / 10)
+  return `${d.perKg} ${d.unit}/kg = ${amount} ${d.unit} ${d.route}`
 }
 
 interface Beat {
@@ -91,6 +123,15 @@ export interface ShockContext {
   hasPulse: boolean
 }
 
+export interface CauseWorkup {
+  /** The cause, for the instructor's eyes (null if the scenario has none). */
+  cause: CauseId | null
+  assessed: { id: AssessmentId; finding: string }[]
+  suspected: CauseId[]
+  treatments: TreatmentId[]
+  treatedAt: number | null
+}
+
 export interface MonitorSnapshot {
   time: number
   running: boolean
@@ -122,6 +163,15 @@ export interface MonitorSnapshot {
   roscAt: number | null
   drugsGiven: { t: number; drug: DrugId }[]
   logVersion: number
+  patientSize: PatientSize
+  weightKg: number
+  targets: CprTargets
+  workup: CauseWorkup
+  /** Pulse present but not breathing adequately: rescue breaths needed. */
+  needsRescueBreaths: boolean
+  pulseChecks: number
+  /** Two or more too-fast breaths in the last 30 s. */
+  hyperventilating: boolean
 }
 
 type Listener<T> = (v: T) => void
@@ -216,6 +266,29 @@ export class Simulator {
   private antiarrhythmicGiven = false
   private awaitingPostShock: ShockRecord | null = null
 
+  patientSize: PatientSize = 'adult'
+  weightKg = 80
+  /** Reversible cause for this run (H's and T's), if any. */
+  cause: CauseCase | null = null
+  assessed: { id: AssessmentId; finding: string }[] = []
+  suspected: CauseId[] = []
+  treatments: { t: number; id: TreatmentId }[] = []
+  causeTreatedAt: number | null = null
+  private causeTreatedCompSeconds = 0
+  /** Free-form per-run state for scenario hooks. Cleared on load. */
+  scenarioVars: Record<string, number> = {}
+  /** Compressions given while the patient had a palpable pulse. */
+  compressionsWithPulse = 0
+  /** Seconds the patient had a pulse but was not breathing adequately. */
+  rescueSeconds = 0
+  rescueNeededAt: number | null = null
+  /** Breaths given while rescue breathing was needed. */
+  rescueBreaths = 0
+  firstRescueBreathAt: number | null = null
+  pulseChecks = 0
+  private lastHypervWarn = -Infinity
+  private warnedPulseCompressions = false
+
   shocks: ShockRecord[] = []
   drugsGiven: { t: number; drug: DrugId }[] = []
   arrestOnset: number | null = null
@@ -305,15 +378,27 @@ export class Simulator {
 
   // ---------------------------------------------------------------- lifecycle
 
-  loadScenario(s: Scenario | null) {
+  /**
+   * Load a scenario. For a scenario with a pool of causes, `opts.cause` picks
+   * one (the instructor's choice); otherwise one is picked at random.
+   */
+  loadScenario(s: Scenario | null, opts: { cause?: CauseId } = {}) {
     this.resetState()
     this.scenario = s
     if (s) {
-      this.patient = { ...DEFAULT_PATIENT, ...s.initial.patient }
+      this.patientSize = s.patientSize ?? 'adult'
+      this.cpr.targets = targetsFor(this.patientSize)
+      this.weightKg = s.weightKg ?? this.cpr.targets.weightKg
+      const pool = s.causePool
+      this.cause = pool?.length
+        ? (opts.cause && pool.find((c) => c.cause === opts.cause)) || pool[Math.floor(this.random() * pool.length) % pool.length]
+        : s.cause ?? null
+      const fromPool = !!pool?.length
+      this.patient = { ...DEFAULT_PATIENT, ...s.initial.patient, ...(fromPool ? this.cause!.patient : {}) }
       this.connections = { ...DEFAULT_CONNECTIONS, ...s.initial.connections }
-      this.oxygenation = s.initial.oxygenation ?? 1
+      this.oxygenation = (fromPool ? this.cause!.oxygenation : undefined) ?? s.initial.oxygenation ?? 1
       this.addLog('scenario', `Scenario loaded: ${s.title}`)
-      this.addLog('scenario', s.patientDescription)
+      this.addLog('scenario', fromPool ? this.cause!.patientDescription : s.patientDescription)
     } else {
       this.addLog('scenario', 'Free play: instructor controls the patient')
     }
@@ -364,6 +449,38 @@ export class Simulator {
     this.nibpAutoMinutes = 0
     this.nextAutoNibp = Infinity
     this.alarmsSilencedUntil = 0
+    this.patientSize = 'adult'
+    this.cpr.targets = targetsFor('adult')
+    this.weightKg = 80
+    this.cause = null
+    this.assessed = []
+    this.suspected = []
+    this.treatments = []
+    this.causeTreatedAt = null
+    this.causeTreatedCompSeconds = 0
+    this.scenarioVars = {}
+    this.compressionsWithPulse = 0
+    this.rescueSeconds = 0
+    this.rescueNeededAt = null
+    this.rescueBreaths = 0
+    this.firstRescueBreathAt = null
+    this.pulseChecks = 0
+    this.lastHypervWarn = -Infinity
+    this.warnedPulseCompressions = false
+  }
+
+  /** Pulse a rescuer could feel (a very low pressure is not palpable). */
+  pulsePalpable(): boolean {
+    return this.patient.hasPulse && this.patient.systolic >= 60
+  }
+
+  /**
+   * Pulse present but breathing too slow to live on: the patient needs rescue
+   * breaths. Not counted after ROSC, which has its own care.
+   */
+  needsRescueBreaths(): boolean {
+    const slowest = this.patientSize === 'adult' ? 8 : 12
+    return this.pulsePalpable() && this.patient.respRate < slowest && this.roscAt === null
   }
 
   start() {
@@ -433,6 +550,11 @@ export class Simulator {
 
     const inArrest = !this.patient.hasPulse
     this.cpr.tick(now, dt, inArrest)
+    if (this.needsRescueBreaths()) {
+      this.rescueSeconds += dt
+      this.rescueNeededAt ??= now
+    }
+    this.updateCause()
     this.updatePerfusion(now, dt)
     this.updateOxygenation(dt)
     this.updateVfDegradation(dt)
@@ -456,12 +578,48 @@ export class Simulator {
     if (this.breaths.length > 20) this.breaths = this.breaths.slice(-10)
   }
 
+  /**
+   * True while breaths are coming too fast. Overventilation raises pressure in
+   * the chest, cuts the blood returning to the heart and lowers EtCO2.
+   */
+  hyperventilating(now = this.time): boolean {
+    const v = this.cpr.ventilations
+    let n = 0
+    for (let i = v.length - 1; i >= 0 && now - v[i].t < 30; i--) if (v[i].tooFast) n++
+    return n >= 2
+  }
+
+  private updateCause() {
+    const c = this.cause
+    if (!c) return
+    if (this.causeTreatedAt === null && c.treatments.includes('ventilate')) {
+      const t = this.cpr.targets
+      const from = this.arrestOnset ?? 0
+      const good = this.cpr.ventilations.filter((v) => v.t >= from && v.volumeMl >= t.ventVolumeMinMl && v.volumeMl <= t.ventVolumeMaxMl).length
+      if (good >= 10) this.markCauseTreated()
+    }
+    if (
+      c.roscAfterTreatment !== false &&
+      this.causeTreatedAt !== null &&
+      !this.patient.hasPulse &&
+      this.roscAt === null &&
+      this.cpr.compressingSeconds - this.causeTreatedCompSeconds >= 30
+    ) {
+      this.achieveRosc(`${causeLabel(c.cause)} reversed`)
+    }
+  }
+
+  private markCauseTreated() {
+    this.causeTreatedAt = this.time
+    this.causeTreatedCompSeconds = this.cpr.compressingSeconds
+  }
+
   private updatePerfusion(now: number, dt: number) {
     if (this.patient.hasPulse) {
       this.perfusionReserve = Math.min(1, this.perfusionReserve + dt / 10)
       return
     }
-    const flow = this.cpr.flowIndex(now, 5)
+    const flow = this.cpr.flowIndex(now, 5) * (this.hyperventilating(now) ? 0.8 : 1)
     const compressing = this.cpr.isCompressing(now)
     // Builds slowly with compressions and drains when hands are off the chest.
     // Drain is tuned so a normal AED analyze + charge pause (~10-12 s) after
@@ -636,7 +794,8 @@ export class Simulator {
     }
     // During arrest EtCO2 reflects the blood flow CPR is generating.
     const flow = this.cpr.flowIndex(now, 15)
-    return Math.max(2, 4 + 18 * flow + (this.random() - 0.5) * 2)
+    const scale = (this.cause?.etco2Scale ?? 1) * (this.hyperventilating(now) ? 0.75 : 1)
+    return Math.max(2, (4 + 18 * flow) * scale + (this.random() - 0.5) * 2)
   }
 
   // ---------------------------------------------------------------- rescuer actions
@@ -658,8 +817,13 @@ export class Simulator {
         this.awaitingPostShock = null
       }
     }
-    if (this.patient.hasPulse && this.roscAt !== null && now - this.roscAt > 20 && !wasCompressing) {
-      this.addLog('cpr', 'Compressions on a patient with a pulse', 'warn')
+    // Compressions on someone with a pulse (a few seconds of grace right after ROSC).
+    if (this.pulsePalpable() && !(this.roscAt !== null && now - this.roscAt < 20)) {
+      this.compressionsWithPulse++
+      if (!wasCompressing || !this.warnedPulseCompressions) {
+        this.addLog('cpr', 'Compressions on a patient with a pulse', 'warn')
+        this.warnedPulseCompressions = true
+      }
     }
     // AED: motion during analysis.
     if (this.defib.mode === 'aed' && this.defib.aedPhase === 'analyzing') {
@@ -671,21 +835,57 @@ export class Simulator {
     this.invalidate()
   }
 
+  /**
+   * Why this breath would be too fast, or null if it is fine.
+   * - CPR without an advanced airway: 2 breaths per cycle of compressions
+   *   (30:2, or 15:2 for a child or infant with two rescuers).
+   * - Advanced airway, or a pulse (rescue breathing): 1 breath every 6 s for
+   *   an adult, every 2-3 s for a child or infant.
+   */
+  breathTooFast(now = this.time): string | null {
+    const t = this.cpr.targets
+    const vents = this.cpr.ventilations
+    const last = vents[vents.length - 1]
+    if (!last) return null
+    const cycleCpr = !this.patient.hasPulse && !this.advancedAirway
+    if (cycleCpr) {
+      const comps = this.cpr.compressions
+      let since = 0
+      for (let i = comps.length - 1; i >= 0 && comps[i].t > last.t; i--) since++
+      if (since === 0) {
+        let inPause = 0
+        const lastComp = comps[comps.length - 1]?.t ?? -Infinity
+        for (let i = vents.length - 1; i >= 0 && vents[i].t > lastComp; i--) inPause++
+        return inPause >= 2 ? `more than 2 breaths between compressions` : null
+      }
+      const min = Math.round(t.ratio * 0.6)
+      return since < min ? `breaths after only ${since} compressions (aim for ${t.ratio}:2)` : null
+    }
+    const gap = now - last.t
+    const minGap = t.breathIntervalMin * 0.9
+    return gap < minGap ? `breaths ${gap.toFixed(1)} s apart (aim for 1 every ${t.size === 'adult' ? '6' : '2–3'} s)` : null
+  }
+
   ventilate(v: VentilationInput) {
     const now = this.time
-    this.cpr.addVentilation(now, v)
-    const peak = this.currentEtco2Target(now) * Math.min(1, v.volumeMl / 350)
+    const t = this.cpr.targets
+    const tooFast = this.breathTooFast(now)
+    if (this.needsRescueBreaths()) {
+      this.rescueBreaths++
+      this.firstRescueBreathAt ??= now
+    }
+    this.cpr.addVentilation(now, v, tooFast !== null)
+    const peak = this.currentEtco2Target(now) * Math.min(1, v.volumeMl / (t.ventVolumeIdealMl * 0.7))
     this.breaths.push({ t: now, peak, ti: 1 })
-    // Oxygen delivered; volumes above ~600 mL add nothing more.
-    this.oxygenation = Math.min(1, this.oxygenation + OXYGEN_PER_BREATH * Math.min(1.2, v.volumeMl / 500))
+    // Oxygen delivered; volumes above the target add nothing more.
+    this.oxygenation = Math.min(1, this.oxygenation + OXYGEN_PER_BREATH * Math.min(1.2, v.volumeMl / t.ventVolumeIdealMl))
     let note = ''
-    if (v.volumeMl > 700) note = ' (excessive volume)'
-    else if (v.volumeMl < 300) note = ' (inadequate volume)'
+    if (v.volumeMl > t.ventVolumeMaxMl) note = ' (excessive volume)'
+    else if (v.volumeMl < t.ventVolumeMinMl) note = ' (inadequate volume)'
     this.addLog('ventilation', `Ventilation ${Math.round(v.volumeMl)} mL${note}`, note ? 'warn' : 'info')
-    // Too-frequent ventilation during CPR.
-    const recent = this.cpr.ventilations.filter((x) => now - x.t < 60).length
-    if (!this.patient.hasPulse && this.advancedAirway && recent > 12) {
-      this.addLog('ventilation', 'Hyperventilation: more than 12 breaths/min with an advanced airway', 'warn')
+    if (tooFast && now - this.lastHypervWarn > 10) {
+      this.lastHypervWarn = now
+      this.addLog('ventilation', `Hyperventilation: ${tooFast}`, 'warn')
     }
   }
 
@@ -713,7 +913,7 @@ export class Simulator {
   giveDrug(drug: DrugId) {
     const d = DRUGS[drug]
     this.drugsGiven.push({ t: this.time, drug })
-    this.addLog('drug', `${d.label} ${d.dose}`)
+    this.addLog('drug', `${d.label} ${this.drugDose(drug)}`)
     if (this.scenario?.onDrug?.(this, drug)) {
       this.notify()
       return
@@ -722,9 +922,16 @@ export class Simulator {
     this.notify()
   }
 
+  drugDose(drug: DrugId): string {
+    return drugDose(drug, this.patientSize, this.weightKg)
+  }
+
   private defaultDrugEffect(drug: DrugId) {
     const p = this.patient
     switch (drug) {
+      case 'naloxone':
+        this.addLog('drug', 'Naloxone: no obvious response')
+        break
       case 'epinephrine':
         this.drugBoostUntil = this.time + 240
         if (p.hasPulse) this.setVitals({ rate: p.rate + 15, systolic: p.systolic + 25, diastolic: p.diastolic + 12 })
@@ -878,6 +1085,16 @@ export class Simulator {
     if (sinceComp < 0.4) {
       this.addLog('safety', 'SAFETY: shock delivered while a rescuer was touching the patient', 'critical')
     }
+    if (this.patientSize !== 'adult' && this.defib.mode === 'manual' && !synchronized) {
+      const perKg = energyJ / this.weightKg
+      const want = this.shocks.length === 1 ? 2 : 4
+      const ok = perKg >= want * 0.75 && perKg <= Math.max(want * 1.5, 4.5) && perKg <= 10
+      this.addLog(
+        'defib',
+        `Energy ${perKg.toFixed(1)} J/kg (PALS: 2 J/kg first, then 4 J/kg, max 10 J/kg)`,
+        ok ? 'info' : 'warn',
+      )
+    }
     if (preShockPause !== null && !p.hasPulse) {
       this.addLog('cpr', `Pre-shock pause ${preShockPause.toFixed(1)} s`, preShockPause <= 10 ? 'good' : 'warn')
     }
@@ -913,7 +1130,9 @@ export class Simulator {
   }
 
   private defaultShockResponse(ctx: ShockContext): boolean {
-    const { rhythm, hasPulse, energyJ, synchronized } = ctx
+    const { rhythm, hasPulse, synchronized } = ctx
+    // A child needs far less energy: compare doses per kg with an 80 kg adult.
+    const energyJ = this.patientSize === 'adult' ? ctx.energyJ : Math.min(360, (ctx.energyJ / this.weightKg) * 80)
     if (isShockableArrest(rhythm, hasPulse)) {
       const policy = this.scenario?.shockPolicy
       let success: boolean
@@ -1001,7 +1220,8 @@ export class Simulator {
           const r = this.patient.rhythm
           const shockable = RHYTHMS[r].aedShockable(this.patient.rate)
           if (shockable) {
-            const energy = AED_ENERGY_SEQUENCE[Math.min(this.aedShockNumber, AED_ENERGY_SEQUENCE.length - 1)]
+            // Pediatric pads attenuate the dose to about 50 J.
+            const energy = this.patientSize === 'adult' ? AED_ENERGY_SEQUENCE[Math.min(this.aedShockNumber, AED_ENERGY_SEQUENCE.length - 1)] : 50
             this.defib = { ...this.defib, energyJ: energy, charging: true, chargeProgress: 0 }
             this.chargeStartedAt = now
             this.setAedPhase('charging', 'Shock advised. Charging. Stay clear of patient.')
@@ -1052,10 +1272,49 @@ export class Simulator {
 
   /** Rescuer checks for a carotid pulse. Returns what they would feel. */
   checkPulse(): boolean {
-    const present = this.patient.hasPulse && this.patient.systolic >= 60
+    const present = this.pulsePalpable()
+    this.pulseChecks++
     this.cpr.notePauseReason('pulse check')
     this.addLog('cpr', `Pulse check: ${present ? 'pulse present' : 'no pulse'}`)
     return present
+  }
+
+  // ---------------------------------------------------------------- H's and T's
+
+  /** Rescuer assesses the patient. Returns what they find. */
+  assess(id: AssessmentId): string {
+    const finding = this.cause?.findings[id] ?? NORMAL_FINDINGS[id]
+    if (!this.assessed.some((a) => a.id === id)) this.assessed.push({ id, finding })
+    this.addLog('assessment', finding)
+    this.notify()
+    return finding
+  }
+
+  /** Rescuer names (or un-names) a cause they suspect. */
+  toggleSuspect(id: CauseId) {
+    if (this.suspected.includes(id)) {
+      this.suspected = this.suspected.filter((c) => c !== id)
+      this.addLog('assessment', `No longer suspected: ${causeLabel(id)}`)
+    } else {
+      this.suspected = [...this.suspected, id]
+      this.addLog('assessment', `Suspected cause: ${causeLabel(id)}`)
+    }
+    this.notify()
+  }
+
+  /** Rescuer treats a possible cause. */
+  treat(id: TreatmentId) {
+    this.treatments.push({ t: this.time, id })
+    const c = this.cause
+    const right = !!c && c.treatments.includes(id)
+    this.addLog('drug', treatmentLabel(id))
+    if (right && this.causeTreatedAt === null) {
+      this.markCauseTreated()
+      if (c.response) this.addLog('assessment', c.response)
+    } else if (!right) {
+      this.addLog('assessment', 'No change noted.')
+    }
+    this.notify()
   }
 
   /** Suppress ventricular beats for `seconds` (e.g. adenosine effect). */
@@ -1250,6 +1509,19 @@ export class Simulator {
       roscAt: this.roscAt,
       drugsGiven: [...this.drugsGiven],
       logVersion: this.logVersion,
+      patientSize: this.patientSize,
+      weightKg: this.weightKg,
+      targets: this.cpr.targets,
+      workup: {
+        cause: this.cause?.cause ?? null,
+        assessed: [...this.assessed],
+        suspected: [...this.suspected],
+        treatments: this.treatments.map((x) => x.id),
+        treatedAt: this.causeTreatedAt,
+      },
+      needsRescueBreaths: this.needsRescueBreaths(),
+      pulseChecks: this.pulseChecks,
+      hyperventilating: this.hyperventilating(),
     }
     return this.snapshotCache
   }

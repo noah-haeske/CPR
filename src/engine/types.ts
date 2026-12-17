@@ -85,6 +85,7 @@ export type DrugId =
   | 'adenosine6'
   | 'adenosine12'
   | 'atropine'
+  | 'naloxone'
 
 export type LogCategory =
   | 'scenario'
@@ -98,6 +99,7 @@ export type LogCategory =
   | 'safety'
   | 'instructor'
   | 'aed'
+  | 'assessment'
 
 export interface LogEntry {
   /** Simulation time in seconds. */
@@ -112,3 +114,6 @@ export interface Alarm {
   label: string
   level: 'high' | 'medium' | 'low'
 }
+
+/** Patient size: sets compression depth, breath volume, ratio and doses. */
+export type PatientSize = 'adult' | 'child' | 'infant'

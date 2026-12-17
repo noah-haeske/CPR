@@ -1,8 +1,8 @@
-import { CPR_TARGETS } from '../engine/cpr'
+import { ASSESSMENTS, causeLabel, treatmentLabel } from '../engine/causes'
 import { describeRhythm } from '../engine/rhythms'
 import { findScenario } from '../engine/scenarios'
-import { scoreRun, type ScoreStatus } from '../engine/score'
-import { DRUGS, fmtClock, fmtSec } from '../engine/simulator'
+import { peakBreathRate, scoreRun, type ScoreStatus } from '../engine/score'
+import { DRUGS, drugDose, fmtClock, fmtSec } from '../engine/simulator'
 import { useState } from 'react'
 import { EventLog } from './EventLog'
 import { sim, useSnapshot } from './store'
@@ -24,6 +24,8 @@ export function Debrief({ onClose }: { onClose: () => void }) {
   const toFirstShock = s.arrestOnset !== null && s.firstShockAfterArrest !== null ? s.firstShockAfterArrest - s.arrestOnset : null
   const safety = sim.log.filter((l) => l.severity === 'critical')
   const pauses = sim.cpr.pauses.filter((p) => p.end - p.start >= 5)
+  const t = s.targets
+  const w = s.workup
 
   const exportJson = () => {
     const data = {
@@ -61,13 +63,14 @@ export function Debrief({ onClose }: { onClose: () => void }) {
     ['Time in arrest', fmtSec(c.arrestSeconds), null],
     ['Time to first compression', toFirstComp !== null ? fmtSec(toFirstComp) : '—', toFirstComp !== null ? toFirstComp <= 10 : null],
     ['Time to first shock', toFirstShock !== null ? fmtSec(toFirstShock) : '—', toFirstShock !== null ? toFirstShock <= 120 : null],
-    ['Chest compression fraction', `${Math.round(c.ccf * 100)}%`, c.arrestSeconds > 0 ? c.ccf >= CPR_TARGETS.ccfTarget : null],
+    ['Chest compression fraction', `${Math.round(c.ccf * 100)}%`, c.arrestSeconds > 0 ? c.ccf >= t.ccfTarget : null],
     ['Compressions', String(c.totalCompressions), null],
     ['Rate in target (100-120)', `${c.pctRateOk}%`, c.totalCompressions ? c.pctRateOk >= 80 : null],
-    ['Depth in target (50-60 mm)', `${c.pctDepthOk}%`, c.totalCompressions ? c.pctDepthOk >= 80 : null],
+    [`Depth in target (${t.depthMinMm}-${t.depthMaxMm} mm)`, `${c.pctDepthOk}%`, c.totalCompressions ? c.pctDepthOk >= 80 : null],
     ['Full recoil', `${c.pctRecoilOk}%`, c.totalCompressions ? c.pctRecoilOk >= 80 : null],
     ['Longest pause', `${c.longestPauseSeconds.toFixed(1)} s`, c.totalCompressions ? c.longestPauseSeconds <= 10 : null],
     ['Ventilations (good volume)', `${c.ventilations} (${c.pctVentVolumeOk}%)`, c.ventilations ? c.pctVentVolumeOk >= 80 : null],
+    ['Breaths too fast', `${c.ventTooFast} (peak ${peakBreathRate(sim)}/min)`, c.ventilations > 1 ? c.ventTooFast <= c.ventilations * 0.1 : null],
     ['ROSC', s.roscAt !== null ? `at ${fmtClock(s.roscAt)}` : 'No', s.arrestOnset !== null ? s.roscAt !== null : null],
   ]
 
@@ -101,6 +104,11 @@ export function Debrief({ onClose }: { onClose: () => void }) {
               <div>Date: {today}</div>
               <div>Scenario: {s.scenarioTitle ?? 'Free play'}</div>
               <div>Mode: {s.difficulty === 'simple' ? 'Simple (BLS)' : 'Advanced (ALS)'}</div>
+              {t.size !== 'adult' && (
+                <div>
+                  Patient: {t.size}, {s.weightKg} kg
+                </div>
+              )}
               <div className="score-summary">{score.summary}</div>
             </div>
           </div>
@@ -108,7 +116,7 @@ export function Debrief({ onClose }: { onClose: () => void }) {
             <thead>
               <tr>
                 <th>Skill</th>
-                <th>Target (AHA adult BLS)</th>
+                <th>Target (AHA{t.size === 'adult' ? ' adult' : ` ${t.size}`})</th>
                 <th>Result</th>
                 <th>Score</th>
               </tr>
@@ -188,12 +196,28 @@ export function Debrief({ onClose }: { onClose: () => void }) {
               <ul>
                 {s.drugsGiven.map((d, i) => (
                   <li key={i}>
-                    {fmtClock(d.t)} {DRUGS[d.drug].label} {DRUGS[d.drug].dose}
+                    {fmtClock(d.t)} {DRUGS[d.drug].label} {drugDose(d.drug, s.patientSize, s.weightKg)}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="muted">None.</p>
+            )}
+            {w.cause && (
+              <>
+                <h3>Cause of the arrest</h3>
+                <p>
+                  <b>{causeLabel(w.cause)}</b>
+                  {w.treatedAt !== null ? `, treated at ${fmtClock(w.treatedAt)}` : ', not treated'}
+                </p>
+                <ul>
+                  <li>
+                    Assessed: {w.assessed.length ? w.assessed.map((a) => ASSESSMENTS.find((x) => x.id === a.id)?.label).join(', ') : 'nothing'}
+                  </li>
+                  <li>Suspected: {w.suspected.length ? w.suspected.map(causeLabel).join(', ') : 'nothing'}</li>
+                  <li>Treatments: {w.treatments.length ? w.treatments.map(treatmentLabel).join(', ') : 'none'}</li>
+                </ul>
+              </>
             )}
             <h3>Pauses of 5 s or more</h3>
             {pauses.length ? (

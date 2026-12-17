@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { CPR_TARGETS, type CprCue } from '../engine/cpr'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type CprCue } from '../engine/cpr'
 import { fmtClock } from '../engine/simulator'
 import type { MonitorMode } from '../engine/types'
 import { aedTrainer, audio, sim, useSnapshot } from './store'
@@ -24,7 +24,6 @@ const COLORS = {
 }
 
 const CO2_REFS = [{ value: 0 }, { value: 25, label: '25' }, { value: 50, label: '50' }]
-const CPR_REFS = [{ value: CPR_TARGETS.depthMinMm, label: '50' }, { value: CPR_TARGETS.depthMaxMm, label: '60' }]
 
 const MODES: { id: MonitorMode; label: string }[] = [
   { id: 'monitor', label: 'Monitor' },
@@ -55,6 +54,14 @@ export function Monitor() {
   const ecgOn = s.connections.ecgLeads || s.connections.pads
   const showCpr = s.cpr.totalCompressions > 0 && (s.cpr.active || !s.patient.hasPulse)
   const syncMarkers = useCallback(() => sim.recentBeatTimes(), [])
+  const { depthMinMm, depthMaxMm } = s.targets
+  const cprRefs = useMemo(
+    () => [
+      { value: depthMinMm, label: String(depthMinMm) },
+      { value: depthMaxMm, label: String(depthMaxMm) },
+    ],
+    [depthMinMm, depthMaxMm],
+  )
   const alarmsActive = s.alarms.length > 0 && s.alarmsSilencedFor <= 0
   const topAlarm = s.alarms.find((x) => x.level === 'high') ?? s.alarms[0]
 
@@ -81,7 +88,7 @@ export function Monitor() {
       <div className="screen">
         <div className="status-bar">
           <span className="sb-mode">{simple ? 'AED' : MODES.find((m) => m.id === d.mode)?.label.toUpperCase()}</span>
-          <span>Adult</span>
+          <span>{s.patientSize === 'adult' ? 'Adult' : s.patientSize === 'child' ? `Pediatric ${s.weightKg} kg` : `Infant ${s.weightKg} kg`}</span>
           {d.sync && <span className="sb-sync">SYNC</span>}
           <span className={`sb-alarm ${alarmsActive && topAlarm ? `lvl-${topAlarm.level}` : ''}`}>
             {topAlarm ? `${topAlarm.label}${s.alarmsSilencedFor > 0 ? ' (silenced)' : ''}` : ''}
@@ -112,8 +119,8 @@ export function Monitor() {
             {!simple && (
               <Waveform channel={sim.co2} color={COLORS.co2} label="CO2" min={0} max={55} height={74} refLines={CO2_REFS} offText={s.connections.capnoLine ? undefined : 'CO2 LINE OFF'} />
             )}
-            {(showCpr || simple) && (
-              <Waveform channel={sim.cprWave} color={COLORS.cpr} label="CPR depth" sublabel="mm" min={80} max={-14} height={simple ? 130 : 80} refLines={CPR_REFS} />
+            {(showCpr || simple || s.hyperventilating) && (
+              <Waveform channel={sim.cprWave} color={COLORS.cpr} label="CPR depth" sublabel="mm" min={80} max={-14} height={simple ? 130 : 80} refLines={cprRefs} />
             )}
           </div>
 
@@ -181,7 +188,7 @@ export function Monitor() {
               </div>
             )}
 
-            {(showCpr || simple) && (
+            {(showCpr || simple || s.hyperventilating) && (
               <div className={`nbox n-cpr cue-${s.cpr.cue}`}>
                 <div className="nbox-head">
                   <span>CPR</span>
@@ -197,7 +204,9 @@ export function Monitor() {
                     <span>mm</span>
                   </div>
                 </div>
-                {s.cpr.currentPauseSeconds > 0 ? (
+                {s.hyperventilating ? (
+                  <div className="cpr-flag pause">BREATHS TOO FAST</div>
+                ) : s.cpr.currentPauseSeconds > 0 ? (
                   <div className="cpr-flag pause">HANDS OFF {Math.floor(s.cpr.currentPauseSeconds)}s</div>
                 ) : (
                   <div className="cpr-flag">{CUE_TEXT[s.cpr.cue]}</div>

@@ -9,7 +9,7 @@
 import { RHYTHMS, describeRhythm } from './rhythms'
 import type { Scenario, ScenarioEvent } from './scenarios'
 import type { Simulator } from './simulator'
-import type { DrugId, MonitorMode, PatientState, RhythmId } from './types'
+import type { DrugId, MonitorMode, PatientSize, PatientState, RhythmId } from './types'
 
 export const CUSTOM_VERSION = 1
 
@@ -49,6 +49,8 @@ export interface CustomScenarioDef {
   id: string
   title: string
   audience: 'BLS' | 'ALS'
+  /** Adult if missing (older saved scenarios). */
+  patientSize?: PatientSize
   patientDescription: string
   objectives: string[]
   start: {
@@ -185,6 +187,7 @@ export function compileCustom(def: CustomScenarioDef): Scenario {
     patientDescription: def.patientDescription,
     objectives: def.objectives,
     custom: true,
+    patientSize: def.patientSize ?? 'adult',
     initial: {
       patient: {
         rhythm: st.rhythm,
@@ -304,6 +307,7 @@ export function parseCustom(raw: unknown): CustomScenarioDef | null {
     id,
     title: str(raw.title, 80, base.title).trim() || base.title,
     audience: raw.audience === 'ALS' ? 'ALS' : 'BLS',
+    patientSize: raw.patientSize === 'child' || raw.patientSize === 'infant' ? raw.patientSize : 'adult',
     patientDescription: str(raw.patientDescription, 600),
     objectives: Array.isArray(raw.objectives) ? raw.objectives.filter((o): o is string => typeof o === 'string').map((o) => o.slice(0, 200)).slice(0, 10) : [],
     start: {

@@ -35,6 +35,27 @@ The keyboard is the main way to do CPR. Press **?** in the app for the list.
 | D | Debrief |
 | C, [ ], Y, N | Advanced: charge, energy down/up, sync, blood pressure |
 
+## Instructor-suggested training points
+
+- **Bagging too fast counts against you.** Every breath is checked for
+  hyperventilation: more than 2 breaths per 30:2 (or 15:2) cycle, breaths after
+  too few compressions, or (with a pulse or an advanced airway) breaths closer
+  than about 1 every 6 s for an adult, every 2–3 s for a child or infant. The
+  debrief scores "Not bagging too fast" separately from breath volume, the
+  monitor flags BREATHS TOO FAST, and overventilation lowers blood flow and EtCO2.
+- **Children and infants.** Scenarios can be adult, child (25 kg) or infant
+  (6 kg). Depth targets, breath volume, the 15:2 two-rescuer ratio, AED energy
+  (pediatric pads, 50 J), manual energy in J/kg and drug doses per kg all follow
+  the patient. The scenario builder has a patient size too.
+- **Overdose with a pulse.** "BLS: overdose, pulse but not breathing": check the
+  pulse, give rescue breaths and naloxone, don't compress. Compressions with a
+  pulse, a slow start or the wrong breathing rate are scored. Without breaths the
+  patient has a hypoxic arrest.
+- **H's and T's (ALS).** "ALS: PEA arrest, find the cause" picks a random
+  reversible cause (the instructor can choose one). The rescuer assesses the
+  patient for clues, marks the cause they suspect and treats it; the pulse only
+  comes back after the right treatment. The debrief scores finding and treating it.
+
 ## Class mode
 
 One instructor phone can run several trainee tablets at once.
