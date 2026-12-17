@@ -9,6 +9,7 @@ import { Monitor } from './ui/Monitor'
 import { RescuerPanel } from './ui/RescuerPanel'
 import { RoomPanel } from './ui/RoomPanel'
 import { ImportPrompt, ScenarioBuilder } from './ui/ScenarioBuilder'
+import { Sources } from './ui/Sources'
 import { audio, onDebriefRequest, setDifficulty, sim, useClassMember, useRoom, useSnapshot } from './ui/store'
 
 type Tab = 'rescuer' | 'instructor' | 'hardware'
@@ -30,6 +31,7 @@ export default function App() {
   const openDebrief = useCallback(() => setDebrief(true), [])
   const [roomOpen, setRoomOpen] = useState(!!classCode)
   const [builder, setBuilder] = useState(false)
+  const [sources, setSources] = useState(false)
   const [sharedScenario, setSharedScenario] = useState(() => new URLSearchParams(location.search).get('scenario'))
   const [coach, setCoachState] = useState(savedCoach)
   const setCoach = (on: boolean) => {
@@ -80,7 +82,12 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>CPR Trainer</h1>
-        <span className="muted small">Simulated patient monitor for EMS training. Not a medical device.</span>
+        <span className="muted small">
+          Simulated patient monitor for EMS training. Not a medical device. Based on AHA guidelines:{' '}
+          <button className="link-btn" onClick={() => setSources(true)}>
+            sources
+          </button>
+        </span>
         <div className="difficulty" role="radiogroup" aria-label="Difficulty">
           {(
             [
@@ -168,6 +175,7 @@ export default function App() {
       {debrief && <Debrief onClose={() => setDebrief(false)} />}
       <KeyHelp />
       {roomOpen && <RoomPanel classCode={classCode} onClose={() => setRoomOpen(false)} />}
+      {sources && <Sources onClose={() => setSources(false)} />}
       {builder && <ScenarioBuilder onClose={() => setBuilder(false)} />}
       {sharedScenario && (
         <ImportPrompt

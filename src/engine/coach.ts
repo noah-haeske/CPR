@@ -114,7 +114,7 @@ export function coachAdvice(sim: Simulator): CoachAdvice {
       tone: 'do',
       title: 'Start compressions now',
       text: kid
-        ? `Not breathing and no pulse. Push ${s.patientSize === 'infant' ? 'with two thumbs or two fingers, about 4 cm' : 'about 5 cm, one or two hands'}, 100 to 120 a minute: press Space once per compression.`
+        ? `Not breathing and no pulse. Push ${s.patientSize === 'infant' ? 'with two thumbs (hands around the chest) or the heel of one hand, about 4 cm' : 'about 5 cm, one or two hands'}, 100 to 120 a minute: press Space once per compression.`
         : 'Not breathing normally and no pulse. Push hard and fast in the center of the chest: press Space once per compression, 100 to 120 a minute.',
     }
   }
