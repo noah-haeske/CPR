@@ -229,7 +229,7 @@ export const SCENARIOS: Scenario[] = [
       '4-month-old girl (about 6 kg) found limp in her crib by her mother. Not breathing, blue. No brachial pulse.',
     objectives: [
       'Check the brachial pulse for no more than 10 s',
-      'Compress about 4 cm (1.5 in), two thumbs or two fingers, 100–120/min',
+      'Compress about 4 cm (1.5 in), two thumbs encircling the chest or the heel of one hand (2025 AHA: no more two-finger technique), 100–120/min',
       'Two rescuers: 15 compressions to 2 breaths',
       'Tiny breaths over 1 s: only enough to make the chest rise',
       'Infant arrests are usually from lack of oxygen: breaths matter',
